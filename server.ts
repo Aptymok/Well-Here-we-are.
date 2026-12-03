@@ -109,6 +109,50 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
+
+function readAdminSession(req: express.Request): boolean {
+  const password = process.env.SFI_ADMIN_PASSWORD;
+  const secret = process.env.SFI_ADMIN_SESSION_SECRET;
+  if (!password || !secret) return false;
+  const cookieHeader = req.headers.cookie || '';
+  const token = cookieHeader.split(';').map((part) => part.trim()).find((part) => part.startsWith('sfi_admin='))
+    ?.slice('sfi_admin='.length);
+  if (!token) return false;
+  const [payload, signature] = token.split('.');
+  if (!payload || !signature) return false;
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  const left = Buffer.from(signature);
+  const right = Buffer.from(expected);
+  if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return false;
+  try {
+    const session = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { exp?: number };
+    return typeof session.exp === 'number' && session.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function publicJournalState(store: JournalStoreState): JournalStoreState {
+  const publicNodes = store.graphNodes.filter((node) => node.access === 'PUBLIC');
+  const publicNodeIds = new Set(publicNodes.map((node) => node.id));
+  const publicArticles = store.articles;
+  const publicMediaIds = new Set(publicArticles.flatMap((article) => article.attachedMediaIds || []));
+  const publicMedia = store.mediaArtifacts.filter((artifact) => publicMediaIds.has(artifact.id));
+  const publicMediaSet = new Set(publicMedia.map((artifact) => artifact.id));
+  return {
+    articles: publicArticles,
+    journeyLogs: [],
+    investigations: store.investigations,
+    mediaArtifacts: publicMedia,
+    graphNodes: publicNodes.map((node) => ({
+      ...node,
+      attachedMediaIds: (node.attachedMediaIds || []).filter((id) => publicMediaSet.has(id)),
+    })),
+    graphEdges: store.graphEdges.filter((edge) => publicNodeIds.has(edge.source) && publicNodeIds.has(edge.target)),
+    inquiries: {},
+  };
+}
+
 function getBaseUrl(req: express.Request): string {
   const envUrl = process.env.APP_URL;
   if (envUrl && envUrl !== 'MY_APP_URL') {
@@ -227,11 +271,67 @@ ${items}
   });
 
   // =========================================================================
+  // ADMIN AUTHENTICATION — fail closed until both deployment secrets exist
+  // =========================================================================
+  app.post('/api/admin/login', (req, res) => {
+    const password = process.env.SFI_ADMIN_PASSWORD;
+    const secret = process.env.SFI_ADMIN_SESSION_SECRET;
+    if (!password || !secret) {
+      res.status(503).json({ error: 'Author access is not configured on this deployment.' });
+      return;
+    }
+    const supplied = typeof req.body?.password === 'string' ? req.body.password : '';
+    const suppliedBuffer = Buffer.from(supplied);
+    const expectedBuffer = Buffer.from(password);
+    if (suppliedBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(suppliedBuffer, expectedBuffer)) {
+      res.status(401).json({ error: 'Password not accepted.' });
+      return;
+    }
+    const payload = Buffer.from(JSON.stringify({ exp: Date.now() + 8 * 60 * 60 * 1000 })).toString('base64url');
+    const signature = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+    const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.setHeader('Set-Cookie', `sfi_admin=${payload}.${signature}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${secure ? '; Secure' : ''}`);
+    res.json({ authenticated: true });
+  });
+
+  app.get('/api/admin/session', (req, res) => {
+    res.json({ authenticated: readAdminSession(req) });
+  });
+
+  app.post('/api/admin/logout', (_req, res) => {
+    res.setHeader('Set-Cookie', 'sfi_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure');
+    res.json({ authenticated: false });
+  });
+
+  app.use('/api', (req, res, next) => {
+    if (req.path === '/admin/login' || req.path === '/admin/session' || req.path === '/admin/logout') return next();
+    if (req.method === 'GET' && req.path === '/state') return next();
+    if (req.method === 'GET' && req.path.startsWith('/media/file/')) {
+      if (readAdminSession(req)) return next();
+      const filename = path.basename(req.path);
+      const store = ensureStore();
+      const artifact = store.mediaArtifacts.find((item) => path.basename(item.url) === filename);
+      const isPublic = artifact && store.articles.some((article) => (article.attachedMediaIds || []).includes(artifact.id));
+      if (isPublic) return next();
+    }
+    if (req.path === '/investigate' && req.method === 'POST' && req.body?.saveToDossier !== true) return next();
+    if (!process.env.SFI_ADMIN_PASSWORD || !process.env.SFI_ADMIN_SESSION_SECRET) {
+      res.status(503).json({ error: 'Author access is not configured. Administrative operations are disabled.' });
+      return;
+    }
+    if (!readAdminSession(req)) {
+      res.status(401).json({ error: 'Author authentication required.' });
+      return;
+    }
+    next();
+  });
+
+  // =========================================================================
   // STATE RETRIEVAL
   // =========================================================================
-  app.get('/api/state', (_req, res) => {
+  app.get('/api/state', (req, res) => {
     const store = ensureStore();
-    res.json(store);
+    res.json(readAdminSession(req) ? store : publicJournalState(store));
   });
 
   // =========================================================================
@@ -324,6 +424,7 @@ ${items}
       return;
     }
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'inline');
     res.sendFile(resolved);
   });
 
