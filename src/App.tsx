@@ -107,7 +107,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-ink)]">
-      {/* 3-Zone Top Bar Contract */}
+      {/* 3-Zone Top Bar About this journal */}
       <header className="sticky top-0 z-40 bg-[var(--bg-canvas)]/95 backdrop-blur-sm border-b border-[var(--border-hairline)]">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-8">
           <a
@@ -115,7 +115,7 @@ export default function App() {
             onClick={() => setViewMode('reader')}
             className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-ink)] whitespace-nowrap shrink-0"
           >
-            SFI Manhattan Journal
+            WELL, HERE WE ARE.
           </a>
 
           <nav
@@ -127,35 +127,35 @@ export default function App() {
               onClick={() => setViewMode('reader')}
               className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Juan’s Journey
+              The Journey
             </a>
             <a
               href="#investigations-section"
               onClick={() => setViewMode('reader')}
               className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Manhattan Inquiry
+              The Work
             </a>
             <a
               href="#journal-section"
               onClick={() => setViewMode('reader')}
               className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Essays
+              The Thoughts
             </a>
             <a
               href="#evidence-graph-section"
               onClick={() => setViewMode('reader')}
               className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Evidence Wall
+              The Wall
             </a>
             <a
               href="#contract-section"
               onClick={() => setViewMode('reader')}
               className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              Contract
+              About this journal
             </a>
           </nav>
 
@@ -320,7 +320,7 @@ export default function App() {
                 while human judgment stays accountable for every claim.
               </p>
               <div className="pt-2 font-mono text-xs text-[var(--text-muted)]">
-                APTYMOK (Juan Antonio Marín Liera) · SFI Visual Contract v0.1
+                APTYMOK (Juan Antonio Marín Liera) · SFI Visual About this journal v0.1
               </div>
             </div>
           </section>
@@ -329,7 +329,7 @@ export default function App() {
 
       <footer className="border-t border-[var(--border-hairline)] py-8 px-4 sm:px-8">
         <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
-          <span>SFI Manhattan Journal · Independent Research &amp; Chronicle</span>
+          <span>WELL, HERE WE ARE. · Independent Research &amp; Chronicle</span>
           <div className="flex items-center gap-5">
             <button
               type="button"
