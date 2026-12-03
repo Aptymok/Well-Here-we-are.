@@ -314,7 +314,7 @@ ${items}
       const isPublic = artifact && store.articles.some((article) => (article.attachedMediaIds || []).includes(artifact.id));
       if (isPublic) return next();
     }
-    if (req.path === '/investigate' && req.method === 'POST' && req.body?.saveToDossier !== true) return next();
+    if (req.path === '/investigate' && req.method === 'POST' && req.body?.saveToDossier === false) return next();
     if (!process.env.SFI_ADMIN_PASSWORD || !process.env.SFI_ADMIN_SESSION_SECRET) {
       res.status(503).json({ error: 'Author access is not configured. Administrative operations are disabled.' });
       return;
