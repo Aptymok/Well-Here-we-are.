@@ -1,0 +1,1185 @@
+import 'dotenv/config';
+import crypto from 'crypto';
+import express from 'express';
+import fs from 'fs';
+import path from 'path';
+import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
+import { INITIAL_STORE_STATE } from './src/data/sfiSeedData.ts';
+import type {
+  AccessLayer,
+  ArticleDispatch,
+  EpistemicState,
+  GraphEdge,
+  GraphNode,
+  GroundedSource,
+  JournalStoreState,
+  JourneyLogEntry,
+  MediaArtifact,
+  OrganizationInvestigation,
+  ValidationState,
+} from './src/types.ts';
+
+const PORT = 3000;
+const STORE_PATH = path.resolve(process.cwd(), 'data', 'sfi-store.json');
+const UPLOADS_DIR = path.resolve(process.cwd(), 'data', 'uploads');
+
+const ALLOWED_MEDIA_MIMES: Record<string, { ext: string; kind: MediaArtifact['kind'] }> = {
+  'image/jpeg': { ext: '.jpg', kind: 'photo' },
+  'image/png': { ext: '.png', kind: 'photo' },
+  'image/webp': { ext: '.webp', kind: 'photo' },
+  'image/gif': { ext: '.gif', kind: 'photo' },
+  'video/mp4': { ext: '.mp4', kind: 'video' },
+  'video/webm': { ext: '.webm', kind: 'video' },
+  'audio/mpeg': { ext: '.mp3', kind: 'talk' },
+  'audio/mp3': { ext: '.mp3', kind: 'talk' },
+  'audio/wav': { ext: '.wav', kind: 'talk' },
+  'audio/mp4': { ext: '.m4a', kind: 'talk' },
+  'audio/webm': { ext: '.weba', kind: 'talk' },
+  'audio/ogg': { ext: '.ogg', kind: 'talk' },
+  'application/pdf': { ext: '.pdf', kind: 'document' },
+};
+
+function ensureStore(): JournalStoreState {
+  const dir = path.dirname(STORE_PATH);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  if (!fs.existsSync(UPLOADS_DIR)) {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(STORE_PATH)) {
+    fs.writeFileSync(STORE_PATH, JSON.stringify(INITIAL_STORE_STATE, null, 2), 'utf8');
+    return structuredClone(INITIAL_STORE_STATE);
+  }
+  try {
+    const raw = fs.readFileSync(STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<JournalStoreState>;
+    return {
+      articles: Array.isArray(parsed.articles) ? parsed.articles : INITIAL_STORE_STATE.articles,
+      journeyLogs: Array.isArray(parsed.journeyLogs)
+        ? parsed.journeyLogs
+        : INITIAL_STORE_STATE.journeyLogs,
+      investigations: Array.isArray(parsed.investigations)
+        ? parsed.investigations
+        : INITIAL_STORE_STATE.investigations,
+      mediaArtifacts: Array.isArray(parsed.mediaArtifacts) ? parsed.mediaArtifacts : [],
+      graphNodes: Array.isArray(parsed.graphNodes)
+        ? parsed.graphNodes
+        : INITIAL_STORE_STATE.graphNodes,
+      graphEdges: Array.isArray(parsed.graphEdges)
+        ? parsed.graphEdges
+        : INITIAL_STORE_STATE.graphEdges,
+      inquiries: parsed.inquiries || INITIAL_STORE_STATE.inquiries,
+    };
+  } catch {
+    fs.writeFileSync(STORE_PATH, JSON.stringify(INITIAL_STORE_STATE, null, 2), 'utf8');
+    return structuredClone(INITIAL_STORE_STATE);
+  }
+}
+
+function saveStore(state: JournalStoreState): void {
+  const dir = path.dirname(STORE_PATH);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  fs.writeFileSync(STORE_PATH, JSON.stringify(state, null, 2), 'utf8');
+}
+
+function getAiClient(): GoogleGenAI {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    throw new Error('GEMINI_API_KEY_MISSING');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function getBaseUrl(req: express.Request): string {
+  const envUrl = process.env.APP_URL;
+  if (envUrl && envUrl !== 'MY_APP_URL') {
+    return envUrl.replace(/\/$/, '');
+  }
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+  const host = req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`;
+  return `${proto}://${host}`;
+}
+
+function formatGeminiError(err: unknown): { status: number; message: string } {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (msg === 'GEMINI_API_KEY_MISSING') {
+    return {
+      status: 503,
+      message:
+        'Gemini API key is not configured yet. Please set GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+  if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+    return {
+      status: 429,
+      message: 'API quota reached. Check your plan or try again shortly.',
+    };
+  }
+  if (msg.includes('403') || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
+    return {
+      status: 403,
+      message: 'Gemini API key rejected. Please verify your key in Settings > Secrets.',
+    };
+  }
+  return {
+    status: 502,
+    message: `Upstream AI request failed: ${msg.slice(0, 220)}`,
+  };
+}
+
+function parseJsonSafely<T>(raw: string | undefined): T | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  try {
+    return JSON.parse(candidate) as T;
+  } catch {
+    return null;
+  }
+}
+
+async function createServer() {
+  const app = express();
+  app.use(express.json({ limit: '2mb' }));
+
+  // =========================================================================
+  // SEO & DISCOVERABILITY ENDPOINTS (robots.txt, sitemap.xml, feed.xml)
+  // =========================================================================
+  app.get('/robots.txt', (req, res) => {
+    const baseUrl = getBaseUrl(req);
+    res.type('text/plain').send(`User-agent: *\nAllow: /\nSitemap: ${baseUrl}/sitemap.xml\n`);
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const store = ensureStore();
+    const baseUrl = getBaseUrl(req);
+    const urls = [
+      { loc: `${baseUrl}/`, lastmod: '2026-12-03', priority: '1.0' },
+      ...store.articles.map((art) => ({
+        loc: `${baseUrl}/?article=${encodeURIComponent(art.slug)}`,
+        lastmod: art.publishedAt,
+        priority: '0.8',
+      })),
+    ];
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls
+  .map(
+    (u) => `  <url>
+    <loc>${escapeXml(u.loc)}</loc>
+    <lastmod>${escapeXml(u.lastmod)}</lastmod>
+    <priority>${u.priority}</priority>
+  </url>`
+  )
+  .join('\n')}
+</urlset>`;
+    res.type('application/xml').send(xml);
+  });
+
+  app.get('/feed.xml', (req, res) => {
+    const store = ensureStore();
+    const baseUrl = getBaseUrl(req);
+    const items = store.articles
+      .map(
+        (art) => `    <item>
+      <title>${escapeXml(art.title)}</title>
+      <link>${escapeXml(`${baseUrl}/?article=${encodeURIComponent(art.slug)}`)}</link>
+      <guid>${escapeXml(art.id)}</guid>
+      <pubDate>${new Date(art.publishedAt).toUTCString()}</pubDate>
+      <description>${escapeXml(art.seoDescription)}</description>
+      <category>${escapeXml(art.category)}</category>
+    </item>`
+      )
+      .join('\n');
+
+    const rss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>SFI Manhattan Journal</title>
+    <link>${escapeXml(baseUrl)}</link>
+    <description>Independent editorial journal investigating Manhattan organizational challenges, systemic friction, and Juan's AI-assisted journey to New York City.</description>
+    <language>en-us</language>
+${items}
+  </channel>
+</rss>`;
+    res.type('application/rss+xml').send(rss);
+  });
+
+  // =========================================================================
+  // STATE RETRIEVAL
+  // =========================================================================
+  app.get('/api/state', (_req, res) => {
+    const store = ensureStore();
+    res.json(store);
+  });
+
+  // =========================================================================
+  // MEDIA VAULT UPLOAD & SERVING (Photos, Videos, Audio Talks / Pláticas, Docs)
+  // =========================================================================
+  app.post(
+    '/api/media',
+    express.raw({ type: '*/*', limit: '20mb' }),
+    (req, res) => {
+      const mimeType = String(req.headers['content-type'] || '')
+        .split(';')[0]
+        .trim()
+        .toLowerCase();
+      const spec = ALLOWED_MEDIA_MIMES[mimeType];
+      if (!spec) {
+        res.status(400).json({
+          error:
+            'Unsupported file format. Allowed: JPG, PNG, WebP, GIF, MP4, WebM, MP3, WAV, M4A, OGG, PDF.',
+        });
+        return;
+      }
+
+      const buf = req.body as Buffer;
+      if (!Buffer.isBuffer(buf) || buf.length === 0) {
+        res.status(400).json({ error: 'Empty file payload.' });
+        return;
+      }
+
+      const rawTitle = decodeURIComponent(String(req.headers['x-media-title'] || 'Field Artifact'));
+      const rawCaption = decodeURIComponent(String(req.headers['x-media-caption'] || ''));
+      const rawLocation = decodeURIComponent(
+        String(req.headers['x-media-location'] || 'Manhattan Island')
+      );
+      const rawKind = String(req.headers['x-media-kind'] || spec.kind);
+      const rawNodeIds = String(req.headers['x-linked-nodes'] || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const safeFilename = `${crypto.randomUUID()}${spec.ext}`;
+      const targetPath = path.resolve(UPLOADS_DIR, safeFilename);
+      if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
+        res.status(400).json({ error: 'Invalid upload destination.' });
+        return;
+      }
+
+      fs.writeFileSync(targetPath, buf);
+
+      const allowedKinds: MediaArtifact['kind'][] = ['photo', 'video', 'talk', 'document'];
+      const kind: MediaArtifact['kind'] = allowedKinds.includes(rawKind as MediaArtifact['kind'])
+        ? (rawKind as MediaArtifact['kind'])
+        : spec.kind;
+
+      const artifact: MediaArtifact = {
+        id: `MED-${Date.now().toString(36).toUpperCase()}`,
+        kind,
+        title: rawTitle.slice(0, 120) || 'Untitled Evidence Artifact',
+        caption: rawCaption.slice(0, 400),
+        mimeType,
+        url: `/api/media/file/${safeFilename}`,
+        uploadedAt: new Date().toISOString().slice(0, 10),
+        location: rawLocation.slice(0, 100),
+        epistemic: 'OBSERVED',
+        linkedNodeIds: rawNodeIds,
+        linkedJourneyIds: [],
+      };
+
+      const store = ensureStore();
+      store.mediaArtifacts.unshift(artifact);
+
+      // Attach back-references on linked graph nodes
+      for (const node of store.graphNodes) {
+        if (rawNodeIds.includes(node.id)) {
+          node.attachedMediaIds = Array.from(
+            new Set([...(node.attachedMediaIds || []), artifact.id])
+          );
+        }
+      }
+
+      saveStore(store);
+      res.status(201).json({ artifact });
+    }
+  );
+
+  app.get('/api/media/file/:filename', (req, res) => {
+    const filename = path.basename(String(req.params.filename || ''));
+    const resolved = path.resolve(UPLOADS_DIR, filename);
+    if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
+      res.status(404).json({ error: 'Media artifact not found.' });
+      return;
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(resolved);
+  });
+
+  app.put('/api/media/:id', (req, res) => {
+    const mediaId = String(req.params.id || '');
+    const { title, caption, linkedNodeIds } = req.body as {
+      title?: string;
+      caption?: string;
+      linkedNodeIds?: string[];
+    };
+
+    const store = ensureStore();
+    const artifact = store.mediaArtifacts.find((m) => m.id === mediaId);
+    if (!artifact) {
+      res.status(404).json({ error: 'Media artifact not found.' });
+      return;
+    }
+
+    if (typeof title === 'string' && title.trim()) {
+      artifact.title = title.trim().slice(0, 120);
+    }
+    if (typeof caption === 'string') {
+      artifact.caption = caption.trim().slice(0, 400);
+    }
+    if (Array.isArray(linkedNodeIds)) {
+      artifact.linkedNodeIds = linkedNodeIds.slice(0, 20);
+      for (const node of store.graphNodes) {
+        const current = new Set(node.attachedMediaIds || []);
+        if (artifact.linkedNodeIds.includes(node.id)) {
+          current.add(artifact.id);
+        } else {
+          current.delete(artifact.id);
+        }
+        node.attachedMediaIds = Array.from(current);
+      }
+    }
+
+    saveStore(store);
+    res.json({ artifact });
+  });
+
+  app.delete('/api/media/:id', (req, res) => {
+    const mediaId = String(req.params.id || '');
+    const store = ensureStore();
+    const idx = store.mediaArtifacts.findIndex((m) => m.id === mediaId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Media artifact not found.' });
+      return;
+    }
+    const [removed] = store.mediaArtifacts.splice(idx, 1);
+
+    // Clean references on graph nodes
+    for (const node of store.graphNodes) {
+      if (node.attachedMediaIds) {
+        node.attachedMediaIds = node.attachedMediaIds.filter((id) => id !== mediaId);
+      }
+    }
+
+    // Remove file from disk safely
+    if (removed.url.startsWith('/api/media/file/')) {
+      const filename = path.basename(removed.url);
+      const target = path.resolve(UPLOADS_DIR, filename);
+      if (target.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(target)) {
+        fs.unlinkSync(target);
+      }
+    }
+
+    saveStore(store);
+    res.json({ deletedId: mediaId });
+  });
+
+  // =========================================================================
+  // JUAN'S DAILY JOURNEY & AI REAL-WORLD MANHATTAN GROUNDING
+  // =========================================================================
+  app.post('/api/journey', async (req, res) => {
+    try {
+      const {
+        date,
+        phase,
+        location,
+        boroughZone,
+        encounteredOrg,
+        energyMood,
+        rawNote,
+        mood,
+        attachedMediaIds,
+        linkedNodeIds,
+        useRealWorldGrounding,
+      } = req.body as {
+        date?: string;
+        phase?: string;
+        location?: string;
+        boroughZone?: string;
+        encounteredOrg?: string;
+        energyMood?: JourneyLogEntry['energyMood'];
+        rawNote?: string;
+        mood?: string;
+        attachedMediaIds?: string[];
+        linkedNodeIds?: string[];
+        useRealWorldGrounding?: boolean;
+      };
+
+      if (!rawNote || typeof rawNote !== 'string' || rawNote.trim().length < 8) {
+        res.status(400).json({ error: 'Please write a daily entry of at least 8 characters.' });
+        return;
+      }
+
+      const safeDate =
+        typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+          ? date
+          : new Date().toISOString().slice(0, 10);
+      const safePhase = (phase || 'Phase IV · Live Manhattan Fieldwork').slice(0, 80);
+      const safeLocation = (location || 'Manhattan Island, NY').slice(0, 100);
+      const safeBorough = (boroughZone || 'Midtown / Manhattan Corridor').slice(0, 80);
+      const safeOrg = (encounteredOrg || 'Manhattan Civic & Institutional Network').slice(0, 120);
+      const allowedEnergy: JourneyLogEntry['energyMood'][] = [
+        'reflective',
+        'pressured',
+        'exploratory',
+        'anchored',
+      ];
+      const safeEnergy: JourneyLogEntry['energyMood'] = allowedEnergy.includes(
+        energyMood as JourneyLogEntry['energyMood']
+      )
+        ? (energyMood as JourneyLogEntry['energyMood'])
+        : 'exploratory';
+
+      const safeRawNote = rawNote.trim().slice(0, 2200);
+      const allowedMoods = ['origin', 'transit', 'threshold', 'immersion'] as const;
+      const safeMood = allowedMoods.includes(mood as (typeof allowedMoods)[number])
+        ? (mood as JourneyLogEntry['culturalFormMood'])
+        : 'immersion';
+
+      const ai = getAiClient();
+      const store = ensureStore();
+
+      const orgContext = store.investigations
+        .map((inv) => `- ${inv.organization} (${inv.district}): ${inv.headline}`)
+        .join('\n');
+
+      const shouldGround = useRealWorldGrounding !== false;
+      const groundedSources: GroundedSource[] = [];
+
+      let parsed: {
+        epistemic: EpistemicState;
+        systemicTheme: string;
+        manhattanRealWorldSignals: string[];
+        aiInsight: string;
+        actionableNextMoves: string[];
+        manhattanConnection: string;
+      } | null = null;
+
+      if (shouldGround) {
+        const prompt = `You are SFI's analytical field companion assisting Juan Antonio Marín Liera ("APTYMOK") as he gets to Manhattan and registers his daily life.
+Use Google Search to check real-world, current operational facts about Manhattan's organizations, transit, housing, public libraries, or civic systems relevant to Juan's entry.
+Honor SFI's epistemic discipline: separate OBSERVED facts from DECLARED intent and HYPOTHESIZED dynamics.
+
+Juan's Daily Entry (${safeDate}):
+- Phase: ${safePhase}
+- Location / Zone: ${safeLocation} (${safeBorough})
+- Organization / System Encountered: ${safeOrg}
+- State / Energy: ${safeEnergy}
+- Journal Note: "${safeRawNote}"
+
+Active SFI Manhattan Investigations:
+${orgContext}
+
+Return ONLY a valid JSON block wrapped in \`\`\`json ... \`\`\` with:
+{
+  "epistemic": "OBSERVED" | "DECLARED" | "HYPOTHESIZED",
+  "systemicTheme": "3-7 word thematic title",
+  "manhattanRealWorldSignals": ["2-3 concrete real-world facts/data points about this Manhattan organization or corridor"],
+  "aiInsight": "2-3 insightful sentences analyzing Juan's lived experience against Manhattan's institutional realities",
+  "actionableNextMoves": ["2 concrete, practical next moves for navigating Manhattan"],
+  "manhattanConnection": "how this entry connects to one of Manhattan's organizations or neighborhoods"
+}`;
+
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            tools: [{ googleSearch: {} }],
+          },
+        });
+
+        parsed = parseJsonSafely(response.text);
+        const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
+        if (Array.isArray(chunks)) {
+          for (const chunk of chunks) {
+            if (chunk.web?.uri) {
+              groundedSources.push({
+                title: chunk.web.title || chunk.web.uri,
+                uri: chunk.web.uri,
+              });
+            }
+          }
+        }
+      } else {
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `Analyze Juan's daily journey note (${safeDate}) at ${safeLocation} involving ${safeOrg}: "${safeRawNote}". Active Manhattan investigations:\n${orgContext}`,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                epistemic: { type: Type.STRING },
+                systemicTheme: { type: Type.STRING },
+                manhattanRealWorldSignals: { type: Type.ARRAY, items: { type: Type.STRING } },
+                aiInsight: { type: Type.STRING },
+                actionableNextMoves: { type: Type.ARRAY, items: { type: Type.STRING } },
+                manhattanConnection: { type: Type.STRING },
+              },
+              required: [
+                'epistemic',
+                'systemicTheme',
+                'manhattanRealWorldSignals',
+                'aiInsight',
+                'actionableNextMoves',
+                'manhattanConnection',
+              ],
+            },
+          },
+        });
+        parsed = parseJsonSafely(response.text);
+      }
+
+      if (!parsed) {
+        res.status(502).json({ error: 'Unable to parse AI response for daily journey entry.' });
+        return;
+      }
+
+      const validEpistemic: EpistemicState[] = ['OBSERVED', 'DECLARED', 'HYPOTHESIZED'];
+      const epistemic: EpistemicState = validEpistemic.includes(parsed.epistemic)
+        ? parsed.epistemic
+        : 'DECLARED';
+
+      const now = new Date();
+      const formattedTime = `${safeDate} · ${now.toTimeString().slice(0, 5)}`;
+
+      const entry: JourneyLogEntry = {
+        id: `JRN-${Date.now().toString(36).toUpperCase()}`,
+        date: safeDate,
+        timestamp: formattedTime,
+        phase: safePhase,
+        location: safeLocation,
+        boroughZone: safeBorough,
+        coordinatesLabel: '40.7580° N, 73.9855° W',
+        encounteredOrg: safeOrg,
+        energyMood: safeEnergy,
+        rawNote: safeRawNote,
+        epistemic,
+        systemicTheme: parsed.systemicTheme || 'Manhattan Field Observation',
+        manhattanRealWorldSignals: Array.isArray(parsed.manhattanRealWorldSignals)
+          ? parsed.manhattanRealWorldSignals
+          : [],
+        aiInsight: parsed.aiInsight || '',
+        actionableNextMoves: Array.isArray(parsed.actionableNextMoves)
+          ? parsed.actionableNextMoves
+          : [],
+        nextStep: parsed.actionableNextMoves?.[0] || '',
+        manhattanConnection: parsed.manhattanConnection || safeOrg,
+        groundedSources,
+        attachedMediaIds: Array.isArray(attachedMediaIds) ? attachedMediaIds.slice(0, 12) : [],
+        linkedNodeIds: Array.isArray(linkedNodeIds) ? linkedNodeIds.slice(0, 12) : [],
+        culturalFormMood: safeMood,
+      };
+
+      store.journeyLogs.unshift(entry);
+      saveStore(store);
+
+      res.status(201).json({ entry });
+    } catch (err) {
+      const formatted = formatGeminiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  app.delete('/api/journey/:id', (req, res) => {
+    const id = String(req.params.id || '');
+    const store = ensureStore();
+    const idx = store.journeyLogs.findIndex((j) => j.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Journey entry not found.' });
+      return;
+    }
+    store.journeyLogs.splice(idx, 1);
+    saveStore(store);
+    res.json({ deletedId: id });
+  });
+
+  // =========================================================================
+  // AI INVESTIGATION OF MANHATTAN ORGANIZATIONS
+  // =========================================================================
+  app.post('/api/investigate', async (req, res) => {
+    try {
+      const { organization, challenge, district, useSearchGrounding, deepThinking, saveToDossier } =
+        req.body as {
+          organization?: string;
+          challenge?: string;
+          district?: string;
+          useSearchGrounding?: boolean;
+          deepThinking?: boolean;
+          saveToDossier?: boolean;
+        };
+
+      if (!organization || typeof organization !== 'string' || organization.trim().length < 2) {
+        res.status(400).json({ error: 'Please specify a Manhattan organization or institution.' });
+        return;
+      }
+
+      const safeOrg = organization.trim().slice(0, 140);
+      const safeChallenge = (challenge || 'Systemic operational friction and public access barriers')
+        .trim()
+        .slice(0, 500);
+      const safeDistrict = (district || 'Manhattan, New York City').trim().slice(0, 100);
+
+      const ai = getAiClient();
+
+      const systemInstruction = `You are SFI's Manhattan Systemic Inquiry Analyst.
+Analyze real organizational, operational, or civic access challenges on Manhattan Island where Systemic Friction Institute (SFI) methods—evidence-chain traceability, epistemic labeling (Observed vs. Hypothesized vs. Unknown Gap), and homeostatic load balancing—can add tangible value.
+Always be concrete, culturally informed, and scrupulously honest about what is unknown or unverified. Never invent statistics.`;
+
+      let parsedInvestigation: {
+        headline: string;
+        sector: string;
+        summary: string;
+        observedFacts: string[];
+        systemicFrictionPoints: string[];
+        sfiValueAdd: string[];
+        hypothesizedDynamics: string[];
+        knownGaps: string[];
+        epistemic: EpistemicState;
+        validation: ValidationState;
+      } | null = null;
+
+      const groundedSources: GroundedSource[] = [];
+
+      if (useSearchGrounding) {
+        const groundedPrompt = `Investigate "${safeOrg}" in ${safeDistrict}, focusing on: "${safeChallenge}".
+Use Google Search to ground your answer in real, current public facts about this Manhattan organization or civic system.
+Return ONLY a valid JSON object (wrapped in \`\`\`json ... \`\`\`) with these exact keys:
+{
+  "headline": "concise editorial headline",
+  "sector": "e.g., Public Transit, Cultural Institution, Municipal Housing, Healthcare",
+  "summary": "2-3 sentence editorial summary",
+  "observedFacts": ["2-3 verifiable facts grounded in public records"],
+  "systemicFrictionPoints": ["2-3 specific organizational or handoff bottlenecks"],
+  "sfiValueAdd": ["2-3 concrete ways SFI evidence-chain or homeostatic methods add value"],
+  "hypothesizedDynamics": ["1-2 testable hypotheses clearly marked as unverified"],
+  "knownGaps": ["1-2 explicit data gaps or private records not publicly observable"],
+  "epistemic": "OBSERVED" | "HYPOTHESIZED" | "DERIVED",
+  "validation": "SUPPORTED" | "PARTIALLY SUPPORTED" | "UNREVIEWED"
+}`;
+
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: groundedPrompt,
+          config: {
+            systemInstruction,
+            tools: [{ googleSearch: {} }],
+            ...(deepThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } } : {}),
+          },
+        });
+
+        parsedInvestigation = parseJsonSafely(response.text);
+
+        const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
+        if (Array.isArray(chunks)) {
+          for (const chunk of chunks) {
+            if (chunk.web?.uri) {
+              groundedSources.push({
+                title: chunk.web.title || chunk.web.uri,
+                uri: chunk.web.uri,
+              });
+            }
+          }
+        }
+      } else {
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: `Investigate "${safeOrg}" in ${safeDistrict}, focusing on: "${safeChallenge}". Provide an editorial SFI dossier separating observed realities, systemic friction bottlenecks, concrete SFI value-add, hypotheses, and explicit gaps.`,
+          config: {
+            systemInstruction,
+            ...(deepThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } } : {}),
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                headline: { type: Type.STRING },
+                sector: { type: Type.STRING },
+                summary: { type: Type.STRING },
+                observedFacts: { type: Type.ARRAY, items: { type: Type.STRING } },
+                systemicFrictionPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+                sfiValueAdd: { type: Type.ARRAY, items: { type: Type.STRING } },
+                hypothesizedDynamics: { type: Type.ARRAY, items: { type: Type.STRING } },
+                knownGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+                epistemic: { type: Type.STRING },
+                validation: { type: Type.STRING },
+              },
+              required: [
+                'headline',
+                'sector',
+                'summary',
+                'observedFacts',
+                'systemicFrictionPoints',
+                'sfiValueAdd',
+                'hypothesizedDynamics',
+                'knownGaps',
+                'epistemic',
+                'validation',
+              ],
+            },
+          },
+        });
+
+        parsedInvestigation = parseJsonSafely(response.text);
+      }
+
+      if (!parsedInvestigation) {
+        res.status(502).json({
+          error: 'Could not structure the AI investigation response. Please try again.',
+        });
+        return;
+      }
+
+      const store = ensureStore();
+      const investigation: OrganizationInvestigation = {
+        id: `INV-${Date.now().toString(36).toUpperCase()}`,
+        organization: safeOrg,
+        district: safeDistrict,
+        sector: parsedInvestigation.sector || 'Manhattan Civic Systems',
+        headline: parsedInvestigation.headline || `${safeOrg}: Systemic Friction Inquiry`,
+        summary: parsedInvestigation.summary || '',
+        observedFacts: parsedInvestigation.observedFacts || [],
+        systemicFrictionPoints: parsedInvestigation.systemicFrictionPoints || [],
+        sfiValueAdd: parsedInvestigation.sfiValueAdd || [],
+        hypothesizedDynamics: parsedInvestigation.hypothesizedDynamics || [],
+        knownGaps: parsedInvestigation.knownGaps || [],
+        epistemic: parsedInvestigation.epistemic || 'HYPOTHESIZED',
+        validation: parsedInvestigation.validation || 'UNREVIEWED',
+        updatedAt: new Date().toISOString().slice(0, 10),
+        sources: groundedSources,
+        coordinates: {
+          x: 34 + ((store.investigations.length * 11) % 42),
+          y: 24 + ((store.investigations.length * 13) % 52),
+        },
+      };
+
+      if (saveToDossier !== false) {
+        store.investigations.unshift(investigation);
+        saveStore(store);
+      }
+
+      res.status(201).json({ investigation });
+    } catch (err) {
+      const formatted = formatGeminiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // =========================================================================
+  // BLOG DISPATCHES & SEO STUDIO CRUD
+  // =========================================================================
+  app.post('/api/seo-optimize', async (req, res) => {
+    try {
+      const { title, draftBody, manhattanDistrict } = req.body as {
+        title?: string;
+        draftBody?: string;
+        manhattanDistrict?: string;
+      };
+
+      if (!draftBody || typeof draftBody !== 'string' || draftBody.trim().length < 20) {
+        res.status(400).json({ error: 'Provide at least 20 characters of draft prose to optimize.' });
+        return;
+      }
+
+      const ai = getAiClient();
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Optimize this independent Manhattan editorial dispatch for search discoverability and a broad public audience without losing intellectual integrity or adding clickbait.
+
+Draft Title: ${title || 'Untitled Dispatch'}
+Manhattan Area: ${manhattanDistrict || 'Manhattan Island'}
+Draft Prose:
+${draftBody.slice(0, 4000)}
+
+Return JSON with:
+- seoTitle: 38 to 58 characters, compelling and clear
+- seoDescription: 125 to 156 characters, actionable summary for search snippets
+- slug: clean URL kebab-case slug
+- keywords: 4 to 6 natural search phrases
+- pullQuote: one striking sentence from or inspired by the draft
+- broadAudienceSummary: 1-2 sentence plain-language excerpt`,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              seoTitle: { type: Type.STRING },
+              seoDescription: { type: Type.STRING },
+              slug: { type: Type.STRING },
+              keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+              pullQuote: { type: Type.STRING },
+              broadAudienceSummary: { type: Type.STRING },
+            },
+            required: [
+              'seoTitle',
+              'seoDescription',
+              'slug',
+              'keywords',
+              'pullQuote',
+              'broadAudienceSummary',
+            ],
+          },
+        },
+      });
+
+      const parsed = parseJsonSafely<{
+        seoTitle: string;
+        seoDescription: string;
+        slug: string;
+        keywords: string[];
+        pullQuote: string;
+        broadAudienceSummary: string;
+      }>(response.text);
+
+      if (!parsed) {
+        res.status(502).json({ error: 'Failed to parse SEO optimization response.' });
+        return;
+      }
+
+      res.json(parsed);
+    } catch (err) {
+      const formatted = formatGeminiError(err);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  app.post('/api/articles', (req, res) => {
+    const {
+      title,
+      subtitle,
+      category,
+      manhattanDistrict,
+      bodyText,
+      seoTitle,
+      seoDescription,
+      keywords,
+      pullQuote,
+      excerpt,
+      linkedNodeIds,
+      attachedMediaIds,
+    } = req.body as {
+      title?: string;
+      subtitle?: string;
+      category?: ArticleDispatch['category'];
+      manhattanDistrict?: string;
+      bodyText?: string;
+      seoTitle?: string;
+      seoDescription?: string;
+      keywords?: string[];
+      pullQuote?: string;
+      excerpt?: string;
+      linkedNodeIds?: string[];
+      attachedMediaIds?: string[];
+    };
+
+    if (!title || !bodyText || bodyText.trim().length < 20) {
+      res.status(400).json({ error: 'Title and article prose are required.' });
+      return;
+    }
+
+    const store = ensureStore();
+    const paragraphs = bodyText
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const wordCount = bodyText.trim().split(/\s+/).length;
+    const readTimeMinutes = Math.max(2, Math.round(wordCount / 180));
+
+    const safeSlug = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')
+      .slice(0, 70);
+
+    const article: ArticleDispatch = {
+      id: `ART-${Date.now().toString(36).toUpperCase()}`,
+      slug: `${safeSlug}-${Date.now().toString(36)}`,
+      title: title.trim().slice(0, 140),
+      subtitle: (subtitle || excerpt || '').trim().slice(0, 220),
+      category: category || 'Founder Chronicles',
+      author: 'Juan Antonio Marín Liera (APTYMOK)',
+      publishedAt: new Date().toISOString().slice(0, 10),
+      readTimeMinutes,
+      seoTitle: (seoTitle || title).trim().slice(0, 65),
+      seoDescription: (seoDescription || excerpt || bodyText.slice(0, 155)).trim().slice(0, 165),
+      keywords:
+        Array.isArray(keywords) && keywords.length > 0
+          ? keywords.slice(0, 8)
+          : ['Manhattan', 'SFI Journal', 'Systemic Friction'],
+      epistemic: 'DECLARED',
+      manhattanDistrict: (manhattanDistrict || 'Manhattan Island').trim().slice(0, 90),
+      excerpt: (excerpt || paragraphs[0] || '').slice(0, 240),
+      pullQuote: (pullQuote || `“${paragraphs[0]?.slice(0, 120) || title}”`).trim(),
+      bodyParagraphs: paragraphs.length > 0 ? paragraphs : [bodyText.trim()],
+      marginNotes: [
+        {
+          ref: 'Field Log',
+          text: `Published to SFI Manhattan Journal on ${new Date().toISOString().slice(0, 10)}.`,
+        },
+      ],
+      linkedNodeIds: Array.isArray(linkedNodeIds) ? linkedNodeIds.slice(0, 12) : [],
+      attachedMediaIds: Array.isArray(attachedMediaIds) ? attachedMediaIds.slice(0, 12) : [],
+    };
+
+    store.articles.unshift(article);
+    saveStore(store);
+    res.status(201).json({ article });
+  });
+
+  app.put('/api/articles/:id', (req, res) => {
+    const id = String(req.params.id || '');
+    const store = ensureStore();
+    const article = store.articles.find((a) => a.id === id);
+    if (!article) {
+      res.status(404).json({ error: 'Article not found.' });
+      return;
+    }
+
+    const { title, subtitle, category, manhattanDistrict, bodyText, linkedNodeIds, attachedMediaIds } =
+      req.body as {
+        title?: string;
+        subtitle?: string;
+        category?: ArticleDispatch['category'];
+        manhattanDistrict?: string;
+        bodyText?: string;
+        linkedNodeIds?: string[];
+        attachedMediaIds?: string[];
+      };
+
+    if (typeof title === 'string' && title.trim()) article.title = title.trim().slice(0, 140);
+    if (typeof subtitle === 'string') article.subtitle = subtitle.trim().slice(0, 220);
+    if (category) article.category = category;
+    if (typeof manhattanDistrict === 'string') {
+      article.manhattanDistrict = manhattanDistrict.trim().slice(0, 90);
+    }
+    if (typeof bodyText === 'string' && bodyText.trim().length >= 20) {
+      const paragraphs = bodyText
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+      article.bodyParagraphs = paragraphs;
+      article.excerpt = (paragraphs[0] || '').slice(0, 240);
+      article.readTimeMinutes = Math.max(
+        2,
+        Math.round(bodyText.trim().split(/\s+/).length / 180)
+      );
+    }
+    if (Array.isArray(linkedNodeIds)) article.linkedNodeIds = linkedNodeIds.slice(0, 12);
+    if (Array.isArray(attachedMediaIds)) article.attachedMediaIds = attachedMediaIds.slice(0, 12);
+
+    saveStore(store);
+    res.json({ article });
+  });
+
+  app.delete('/api/articles/:id', (req, res) => {
+    const id = String(req.params.id || '');
+    const store = ensureStore();
+    const idx = store.articles.findIndex((a) => a.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Article not found.' });
+      return;
+    }
+    store.articles.splice(idx, 1);
+    saveStore(store);
+    res.json({ deletedId: id });
+  });
+
+  // =========================================================================
+  // EVIDENCE GRAPH NODES & EDGES CRUD (Author Console)
+  // =========================================================================
+  app.post('/api/nodes', (req, res) => {
+    const {
+      label,
+      family,
+      shape,
+      epistemic,
+      validation,
+      project,
+      access,
+      summary,
+      limitation,
+      attachedMediaIds,
+    } = req.body as Partial<GraphNode>;
+
+    if (!label || typeof label !== 'string' || !label.trim()) {
+      res.status(400).json({ error: 'Node label is required.' });
+      return;
+    }
+
+    const store = ensureStore();
+    const count = store.graphNodes.length;
+    const node: GraphNode = {
+      id: `N-${Date.now().toString(36).toUpperCase().slice(-5)}`,
+      label: label.trim().slice(0, 80),
+      family: family || 'Observation',
+      shape: shape || 'circle',
+      epistemic: epistemic || 'DECLARED',
+      validation: validation || 'UNREVIEWED',
+      section: 'EVIDENCE WALL',
+      project: (project || 'MANHATTAN CHRONICLE').slice(0, 40),
+      access: (access as AccessLayer) || 'PUBLIC',
+      eventTime: new Date().toISOString().slice(0, 10),
+      createdTime: new Date().toISOString().slice(0, 10),
+      x: 160 + ((count * 137) % 620),
+      y: 120 + ((count * 97) % 300),
+      summary: (summary || 'Field evidence node recorded from SFI Console.').slice(0, 600),
+      limitation: (limitation || 'Boundaries and verification criteria remain open.').slice(0, 400),
+      attachedMediaIds: Array.isArray(attachedMediaIds) ? attachedMediaIds.slice(0, 12) : [],
+    };
+
+    store.graphNodes.push(node);
+    saveStore(store);
+    res.status(201).json({ node });
+  });
+
+  app.put('/api/nodes/:id', (req, res) => {
+    const id = String(req.params.id || '');
+    const store = ensureStore();
+    const node = store.graphNodes.find((n) => n.id === id);
+    if (!node) {
+      res.status(404).json({ error: 'Node not found.' });
+      return;
+    }
+
+    const { label, family, shape, epistemic, validation, project, access, summary, limitation, attachedMediaIds } =
+      req.body as Partial<GraphNode>;
+
+    if (typeof label === 'string' && label.trim()) node.label = label.trim().slice(0, 80);
+    if (family) node.family = family;
+    if (shape) node.shape = shape;
+    if (epistemic) node.epistemic = epistemic;
+    if (validation) node.validation = validation;
+    if (typeof project === 'string') node.project = project.trim().slice(0, 40);
+    if (access) node.access = access;
+    if (typeof summary === 'string') node.summary = summary.trim().slice(0, 600);
+    if (typeof limitation === 'string') node.limitation = limitation.trim().slice(0, 400);
+    if (Array.isArray(attachedMediaIds)) node.attachedMediaIds = attachedMediaIds.slice(0, 12);
+
+    saveStore(store);
+    res.json({ node });
+  });
+
+  app.delete('/api/nodes/:id', (req, res) => {
+    const id = String(req.params.id || '');
+    const store = ensureStore();
+    const idx = store.graphNodes.findIndex((n) => n.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Node not found.' });
+      return;
+    }
+    store.graphNodes.splice(idx, 1);
+    store.graphEdges = store.graphEdges.filter((e) => e.source !== id && e.target !== id);
+    delete store.inquiries[id];
+    saveStore(store);
+    res.json({ deletedId: id });
+  });
+
+  app.post('/api/edges', (req, res) => {
+    const { source, target, type, verified, style, note } = req.body as Partial<GraphEdge>;
+    if (!source || !target || source === target) {
+      res.status(400).json({ error: 'Select two distinct nodes to link.' });
+      return;
+    }
+
+    const store = ensureStore();
+    const hasSrc = store.graphNodes.some((n) => n.id === source);
+    const hasTgt = store.graphNodes.some((n) => n.id === target);
+    if (!hasSrc || !hasTgt) {
+      res.status(404).json({ error: 'Source or target node not found.' });
+      return;
+    }
+
+    const edge: GraphEdge = {
+      source,
+      target,
+      type: (type || 'REFERENCES').slice(0, 40),
+      verified: Boolean(verified),
+      style: style || (verified ? 'solid' : 'dashed'),
+      note: (note || '').slice(0, 200),
+    };
+    store.graphEdges.push(edge);
+    saveStore(store);
+    res.status(201).json({ edge });
+  });
+
+  app.delete('/api/edges', (req, res) => {
+    const { source, target, type } = req.body as { source?: string; target?: string; type?: string };
+    const store = ensureStore();
+    store.graphEdges = store.graphEdges.filter(
+      (e) => !(e.source === source && e.target === target && (!type || e.type === type))
+    );
+    saveStore(store);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/nodes/:id/inquiries', (req, res) => {
+    const nodeId = String(req.params.id || '').slice(0, 40);
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 240) : '';
+    if (!nodeId || !text) {
+      res.status(400).json({ error: 'Valid node ID and inquiry text are required.' });
+      return;
+    }
+
+    const store = ensureStore();
+    if (!store.inquiries[nodeId]) {
+      store.inquiries[nodeId] = [];
+    }
+    const inquiry = {
+      id: `INQ-${Date.now().toString(36)}`,
+      text,
+      createdAt: `${new Date().toISOString().slice(0, 10)} · ${new Date()
+        .toTimeString()
+        .slice(0, 5)}`,
+    };
+    store.inquiries[nodeId].unshift(inquiry);
+    saveStore(store);
+    res.status(201).json({ inquiry });
+  });
+
+  // =========================================================================
+  // VITE DEV MIDDLEWARE OR PRODUCTION STATIC ASSETS
+  // =========================================================================
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`SFI Manhattan Journal running at http://localhost:${PORT}`);
+  });
+}
+
+createServer().catch((err) => {
+  console.error('Server failed to start:', err);
+  process.exit(1);
+});

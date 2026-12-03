@@ -1,0 +1,1231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="SFI / Evidence Journal — APTYMOK: Well, Here We Are. Visual Contract v0.1 (03 Dec 2026)." />
+  <title>SFI / EVIDENCE JOURNAL — Well, Here We Are. (APTYMOK)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Tipografías del Contrato Visual § 3.2: Archivo Black, EB Garamond, Inter, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Archivo Black"', 'Arial Black', 'sans-serif'],
+            serif: ['"EB Garamond"', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            obsidian: '#090A0C',
+            charcoal: '#17191D',
+            evidenceGold: '#D4AF70',
+            signalRed: '#B85050',
+            researchBlue: '#4A7AAA',
+            resultGreen: '#568B69',
+            archiveWhite: '#F5F1E8',
+            unknownGrey: '#858585',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --obsidian: #090A0C;
+      --charcoal: #17191D;
+      --gold: #D4AF70;
+      --red: #B85050;
+      --blue: #4A7AAA;
+      --green: #568B69;
+      --white: #F5F1E8;
+      --grey: #858585;
+    }
+
+    html { scroll-behavior: smooth; }
+    body {
+      background-color: var(--obsidian);
+      color: var(--white);
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090A0C; }
+    ::-webkit-scrollbar-thumb { background: #2A2D34; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #D4AF70; }
+
+    /* Geometría de Pines sobre la Imagen 16:9 (Sección 5.2: Forma + Color, nunca solo color) */
+    .stage-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 20;
+      cursor: pointer;
+      transition: transform 0.2s ease, opacity 0.25s ease;
+    }
+    .stage-pin:hover, .stage-pin.active {
+      transform: translate(-50%, -50%) scale(1.22);
+      z-index: 30;
+    }
+    .stage-container.has-selection .stage-pin:not(.active) {
+      opacity: 0.42;
+    }
+
+    /* Etiqueta flotante del pin */
+    .pin-tag {
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      transform: translateX(-50%);
+      margin-top: 6px;
+      white-space: nowrap;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(9, 10, 12, 0.9);
+      border: 1px solid rgba(212, 175, 112, 0.35);
+      color: #F5F1E8;
+      pointer-events: none;
+    }
+
+    /* Líneas de relación SVG */
+    .relation-line-dashed { stroke-dasharray: 5 5; }
+    .relation-line-dotted { stroke-dasharray: 2 4; }
+  </style>
+</head>
+<body class="bg-obsidian text-archiveWhite antialiased selection:bg-evidenceGold selection:text-obsidian overflow-x-hidden">
+
+  <!-- =====================================================================
+       CABECERA INSTITUCIONAL · SFI / EVIDENCE JOURNAL (§ 13)
+       ===================================================================== -->
+  <header class="sticky top-0 z-40 bg-obsidian/95 backdrop-blur-md border-b border-white/10">
+    <div class="max-w-[1540px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Identidad Principal -->
+      <div class="flex items-center gap-3">
+        <a href="#top" class="px-2.5 py-1 rounded border border-evidenceGold/50 bg-charcoal font-mono text-[11px] font-semibold tracking-widest text-evidenceGold hover:bg-evidenceGold/10 transition">
+          SFI
+        </a>
+        <div>
+          <div class="font-mono text-xs sm:text-sm tracking-[0.14em] uppercase text-archiveWhite font-semibold">
+            SFI / EVIDENCE JOURNAL <span class="text-evidenceGold font-normal">· APTYMOK</span>
+          </div>
+          <div class="hidden sm:block font-mono text-[10px] tracking-[0.12em] text-unknownGrey uppercase">
+            VISUAL CONTRACT v0.1 · NOTHING ACTS ALONE. REALITY ANSWERS BACK.
+          </div>
+        </div>
+      </div>
+
+      <!-- Navegación rápida y Conmutador de Ámbito de Acceso -->
+      <nav aria-label="Primary sections" class="hidden xl:flex items-center gap-5 font-mono text-[10px] tracking-[0.12em] uppercase text-unknownGrey">
+        <a href="#stage-section" class="hover:text-evidenceGold transition">01 Evidence Wall</a>
+        <a href="#opening-note" class="hover:text-evidenceGold transition">02 Founder's Note</a>
+        <a href="#workspace-section" class="hover:text-evidenceGold transition">03 Interactive Graph</a>
+        <a href="#record-contract" class="hover:text-evidenceGold transition">04 Visual Contract</a>
+      </nav>
+
+      <!-- Control de Permisos (§ 12 Regla 10: No mostrar datos privados por existir en el grafo) -->
+      <div class="flex items-center gap-2">
+        <div class="flex items-center bg-charcoal border border-white/15 rounded-lg p-0.5 font-mono text-[10px]" role="group" aria-label="Access layer selector">
+          <button id="btn-scope-public" onclick="setAccessLayer('PUBLIC')" class="px-2.5 py-1 rounded-md bg-evidenceGold text-obsidian font-semibold transition">
+            PUBLIC
+          </button>
+          <button id="btn-scope-restricted" onclick="setAccessLayer('RESTRICTED')" class="px-2.5 py-1 rounded-md text-unknownGrey hover:text-archiveWhite transition">
+            PROJECT (N2)
+          </button>
+        </div>
+
+        <!-- Cargar imagen de portada personalizada si se desea probar -->
+        <label class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-charcoal border border-white/15 hover:border-evidenceGold/60 font-mono text-[10px] uppercase tracking-wider text-archiveWhite/80 transition" title="Reemplazar imagen de portada">
+          <span>+ Cover IMG</span>
+          <input type="file" accept="image/*" class="hidden" onchange="handleCoverUpload(event)" />
+        </label>
+      </div>
+    </div>
+
+    <!-- Barra de las 8 Secciones del SFI / Evidence Journal (§ 13) -->
+    <div class="border-t border-white/5 bg-charcoal/60 overflow-x-auto">
+      <div class="max-w-[1540px] mx-auto px-4 sm:px-8 py-2 flex items-center gap-2 font-mono text-[10px] tracking-[0.1em] uppercase whitespace-nowrap">
+        <span class="text-unknownGrey mr-2">SECTIONS:</span>
+        <button onclick="filterJournalSection('ALL')" data-sec="ALL" class="sec-chip px-2.5 py-1 rounded bg-evidenceGold/20 text-evidenceGold border border-evidenceGold/40">00 ALL</button>
+        <button onclick="filterJournalSection('EVIDENCE WALL')" data-sec="EVIDENCE WALL" class="sec-chip px-2.5 py-1 rounded bg-obsidian text-unknownGrey border border-white/10 hover:text-archiveWhite">01 EVIDENCE WALL</button>
+        <button onclick="filterJournalSection('FOUNDER\'S NOTES')" data-sec="FOUNDER'S NOTES" class="sec-chip px-2.5 py-1 rounded bg-obsidian text-unknownGrey border border-white/10 hover:text-archiveWhite">02 FOUNDER'S NOTES</button>
+        <button onclick="filterJournalSection('LAB NOTES')" data-sec="LAB NOTES" class="sec-chip px-2.5 py-1 rounded bg-obsidian text-unknownGrey border border-white/10 hover:text-archiveWhite">03 LAB NOTES</button>
+        <button onclick="filterJournalSection('PROJECTS')" data-sec="PROJECTS" class="sec-chip px-2.5 py-1 rounded bg-obsidian text-unknownGrey border border-white/10 hover:text-archiveWhite">04 PROJECTS</button>
+        <button onclick="filterJournalSection('PRODUCT TRAILS')" data-sec="PRODUCT TRAILS" class="sec-chip px-2.5 py-1 rounded bg-obsidian text-unknownGrey border border-white/10 hover:text-archiveWhite">05 PRODUCT TRAILS</button>
+        <button onclick="filterJournalSection('PUBLICATIONS')" data-sec="PUBLICATIONS" class="sec-chip px-2.5 py-1 rounded bg-obsidian text-unknownGrey border border-white/10 hover:text-archiveWhite">06 PUBLICATIONS</button>
+        <button onclick="filterJournalSection('TIMELINE')" data-sec="TIMELINE" class="sec-chip px-2.5 py-1 rounded bg-obsidian text-unknownGrey border border-white/10 hover:text-archiveWhite">07 TIMELINE</button>
+        <button onclick="filterJournalSection('OPEN QUESTIONS')" data-sec="OPEN QUESTIONS" class="sec-chip px-2.5 py-1 rounded bg-obsidian text-unknownGrey border border-white/10 hover:text-archiveWhite">08 OPEN QUESTIONS</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="max-w-[1540px] mx-auto px-4 sm:px-8">
+
+    <!-- ===================================================================
+         PORTADA EDITORIAL 16:9 · COMPOSICIÓN 35% IDENTIDAD / 65% CAMPO (§ 3.1)
+         =================================================================== -->
+    <section id="stage-section" class="py-8 sm:py-12 border-b border-white/10">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end mb-8">
+        <!-- 35% Identidad Editorial (~4-5 cols) -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="flex flex-wrap items-center gap-2 font-mono text-[10px] tracking-[0.14em] uppercase">
+            <span class="text-evidenceGold">SFI · OPENING RECORD / 03 DEC 2026</span>
+            <span class="px-2 py-0.5 rounded bg-charcoal border border-evidenceGold/40 text-evidenceGold">SYNTHETIC SCENE · REAL METHOD</span>
+          </div>
+
+          <h1 class="font-display uppercase tracking-tight leading-[0.88] text-archiveWhite">
+            <span class="block text-xl sm:text-2xl text-unknownGrey line-through decoration-signalRed decoration-[3px] mb-3 tracking-normal">
+              FUCK, HERE WE ARE.
+            </span>
+            <span class="block text-5xl sm:text-7xl xl:text-[84px]">
+              WELL, HERE WE ARE.
+            </span>
+          </h1>
+
+          <p class="font-serif italic text-lg sm:text-xl text-archiveWhite/80 leading-relaxed pt-1">
+            "The interface must make relationships visible without making unsupported relationships appear real."
+          </p>
+        </div>
+
+        <!-- Metadatos y Leyenda de Codificación Visual (§ 4 & § 5.2: Forma + Color) -->
+        <div class="lg:col-span-7 flex flex-col sm:flex-row sm:items-end justify-between gap-4 bg-charcoal/80 border border-white/10 rounded-xl p-4">
+          <div class="space-y-1.5">
+            <div class="font-mono text-[10px] uppercase tracking-widest text-evidenceGold">
+              ONTOLOGY &amp; EPISTEMIC LEGEND (NEVER COLOR ALONE)
+            </div>
+            <div class="flex flex-wrap gap-3 font-mono text-[10px] text-archiveWhite/85">
+              <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rotate-45 border border-evidenceGold bg-evidenceGold/20"></span> Diamond = Decision</span>
+              <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 border border-researchBlue bg-researchBlue/20"></span> Square = Source</span>
+              <span class="flex items-center gap-1.5"><span class="inline-block w-0 h-0 border-l-[5px] border-l-transparent border-r-[5px] border-r-transparent border-b-[9px] border-b-signalRed"></span> Triangle = Open Question / Friction</span>
+              <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-full border border-resultGreen bg-resultGreen/20"></span> Circle = Observation / Milestone</span>
+            </div>
+          </div>
+          <div class="font-mono text-[10px] text-unknownGrey sm:text-right shrink-0">
+            <div>CANVAS RATIO: 16:9 (1672 × 941)</div>
+            <div>INSTANCE: APTYMOK · NYC / AGS</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ESCENARIO VISUAL 16:9 CON LA IMAGEN DE PORTADA + PINES DE EVIDENCIA -->
+      <div id="imageStage" class="stage-container relative rounded-2xl overflow-hidden border border-white/15 bg-charcoal shadow-2xl">
+        <div class="relative w-full aspect-[16/9] bg-obsidian overflow-hidden">
+          <!-- Imagen de portada: intenta cargar Designer (21).png y cuenta con fallback ilustrado de alta fidelidad -->
+          <img 
+            id="heroCoverImg"
+            src="Designer (21).png" 
+            alt="Editorial scene: A person seated beside moving boxes and an open notebook looking out a large industrial window toward the Manhattan skyline."
+            class="w-full h-full object-cover object-center transition duration-500"
+            onerror="handleCoverFallback(this)"
+          />
+          <!-- Fallback SVG arquitectónico si la imagen local no está en la misma ruta -->
+          <svg id="heroFallbackSvg" class="hidden w-full h-full" viewBox="0 0 1672 941" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Editorial illustration of a studio window overlooking Manhattan">
+            <defs>
+              <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#2c333d"/>
+                <stop offset="55%" stop-color="#6e655f"/>
+                <stop offset="100%" stop-color="#d4af70"/>
+              </linearGradient>
+              <linearGradient id="wallGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#17191D"/>
+                <stop offset="100%" stop-color="#090A0C"/>
+              </linearGradient>
+            </defs>
+            <rect width="1672" height="941" fill="url(#wallGrad)"/>
+            <!-- Gran ventanal industrial hacia Manhattan -->
+            <rect x="460" y="60" width="1140" height="580" fill="url(#skyGrad)" stroke="#2c2f36" stroke-width="16"/>
+            <!-- Silueta Manhattan -->
+            <g fill="#1c2026" opacity="0.9">
+              <rect x="520" y="290" width="65" height="350"/>
+              <rect x="610" y="220" width="85" height="420"/>
+              <rect x="730" y="320" width="70" height="320"/>
+              <!-- Empire State Silhouette -->
+              <rect x="960" y="190" width="76" height="450"/>
+              <rect x="980" y="140" width="36" height="50"/>
+              <rect x="995" y="85" width="6" height="55"/>
+              <rect x="1080" y="260" width="90" height="380"/>
+              <rect x="1210" y="210" width="80" height="430"/>
+              <rect x="1340" y="160" width="75" height="480"/>
+              <rect x="1450" y="280" width="110" height="360"/>
+            </g>
+            <!-- Parteluces de ventana -->
+            <path d="M745 60V640M1030 60V640M1315 60V640M460 350H1600" stroke="#17191D" stroke-width="14"/>
+            <!-- Mapa y fotos en pared izquierda -->
+            <rect x="70" y="90" width="210" height="290" fill="#23262d" stroke="#D4AF70" stroke-width="2" opacity="0.8"/>
+            <rect x="310" y="120" width="95" height="120" fill="#23262d" stroke="#4A7AAA" stroke-width="2"/>
+            <rect x="310" y="260" width="95" height="120" fill="#23262d" stroke="#B85050" stroke-width="2"/>
+            <!-- Cajas de mudanza y cuaderno abierto -->
+            <rect x="520" y="720" width="320" height="190" fill="#26221e" stroke="#D4AF70" stroke-width="2"/>
+            <rect x="590" y="695" width="170" height="35" fill="#F5F1E8" opacity="0.9"/>
+            <rect x="1320" y="730" width="270" height="170" fill="#1e2024" stroke="#568B69" stroke-width="2"/>
+            <text x="80" y="880" fill="#D4AF70" font-family="JetBrains Mono, monospace" font-size="16" letter-spacing="3">FALLBACK EDITORIAL PLATE · PLACE "Designer (21).png" IN SAME DIRECTORY</text>
+          </svg>
+
+          <!-- Gradiente sutil inferior para legibilidad de metadatos -->
+          <div class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-obsidian via-obsidian/60 to-transparent pointer-events-none"></div>
+
+          <!-- PIN 0: DECISIÓN (ROMBO DORADO) -->
+          <button class="stage-pin active" style="left: 28%; top: 52%;" data-evidence="0" onclick="selectEvidence(0)" aria-label="Select Founder Note: A note to self">
+            <span class="block w-4 h-4 rotate-45 bg-evidenceGold border-2 border-obsidian shadow-[0_0_0_2px_#D4AF70]"></span>
+            <span class="pin-tag">01 · FOUNDER NOTE</span>
+          </button>
+
+          <!-- PIN 1: FUENTE DOCUMENTAL (CUADRADO AZUL) -->
+          <button class="stage-pin" style="left: 14%; top: 28%;" data-evidence="1" onclick="selectEvidence(1)" aria-label="Select Source: The Manhattan Map & Records">
+            <span class="block w-4 h-4 bg-researchBlue border-2 border-obsidian shadow-[0_0_0_2px_#4A7AAA]"></span>
+            <span class="pin-tag">02 · SOURCE</span>
+          </button>
+
+          <!-- PIN 2: PREGUNTA ABIERTA / FRICCIÓN (TRIÁNGULO ROJO) -->
+          <button class="stage-pin" style="left: 66%; top: 34%;" data-evidence="2" onclick="selectEvidence(2)" aria-label="Select Open Question: What happens next?">
+            <span class="block w-0 h-0 border-l-[9px] border-l-transparent border-r-[9px] border-r-transparent border-b-[16px] border-b-signalRed drop-shadow-[0_0_4px_rgba(184,80,80,0.9)]"></span>
+            <span class="pin-tag">03 · OPEN QUESTION</span>
+          </button>
+
+          <!-- PIN 3: CUADERNO DE CAMPO / OBSERVACIÓN (CÍRCULO VERDE) -->
+          <button class="stage-pin" style="left: 44%; top: 78%;" data-evidence="3" onclick="selectEvidence(3)" aria-label="Select Decision & Notebook Trace">
+            <span class="block w-4 h-4 rounded-full bg-resultGreen border-2 border-obsidian shadow-[0_0_0_2px_#568B69]"></span>
+            <span class="pin-tag">04 · DECISION TRAIL</span>
+          </button>
+
+          <!-- Pie de imagen contractual (§ 11: Ficha de interpretación visible) -->
+          <div class="absolute bottom-3 left-4 right-4 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] tracking-[0.08em] uppercase text-archiveWhite/85">
+            <span>GRAPHIC ID: SFI-COV-01 · OPENING ILLUSTRATION (SCENARIO: SYNTHETIC / METHOD: REAL)</span>
+            <span class="text-evidenceGold">SELECT A NODE PIN TO INSPECT ITS 4 METADATA LAYERS ↗</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TIRA DE EVIDENCIA CONECTADA A LA PORTADA + INSPECTOR DE 4 CAPAS (§ 7) -->
+      <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" role="tablist" aria-label="Evidence connected to opening image">
+        <button onclick="selectEvidence(0)" data-evidence="0" role="tab" aria-selected="true" class="evidence-card active text-left p-4 rounded-xl bg-charcoal border border-evidenceGold transition">
+          <div class="flex items-center justify-between font-mono text-[9px] tracking-widest uppercase">
+            <span class="text-evidenceGold">◆ FOUNDER NOTE</span>
+            <span class="px-1.5 py-0.5 rounded bg-obsidian text-evidenceGold border border-evidenceGold/30">DECLARED</span>
+          </div>
+          <div class="font-serif text-xl text-archiveWhite mt-2">A note to self</div>
+          <div class="font-mono text-[10px] text-unknownGrey mt-1">03 DEC 2026 · PUBLIC EXCERPT</div>
+        </button>
+
+        <button onclick="selectEvidence(1)" data-evidence="1" role="tab" aria-selected="false" class="evidence-card text-left p-4 rounded-xl bg-charcoal/60 border border-white/10 hover:border-researchBlue/60 transition">
+          <div class="flex items-center justify-between font-mono text-[9px] tracking-widest uppercase">
+            <span class="text-researchBlue">■ SOURCE ARTIFACT</span>
+            <span class="px-1.5 py-0.5 rounded bg-obsidian text-researchBlue border border-researchBlue/30">OBSERVED</span>
+          </div>
+          <div class="font-serif text-xl text-archiveWhite mt-2">The source &amp; wall map</div>
+          <div class="font-mono text-[10px] text-unknownGrey mt-1">PROVENANCE AVAILABLE</div>
+        </button>
+
+        <button onclick="selectEvidence(2)" data-evidence="2" role="tab" aria-selected="false" class="evidence-card text-left p-4 rounded-xl bg-charcoal/60 border border-white/10 hover:border-signalRed/60 transition">
+          <div class="flex items-center justify-between font-mono text-[9px] tracking-widest uppercase">
+            <span class="text-signalRed">▲ OPEN QUESTION</span>
+            <span class="px-1.5 py-0.5 rounded bg-obsidian text-signalRed border border-signalRed/30">HYPOTHESIZED</span>
+          </div>
+          <div class="font-serif text-xl text-archiveWhite mt-2">What happens next?</div>
+          <div class="font-mono text-[10px] text-unknownGrey mt-1">UNRESOLVED · HORIZON NYC</div>
+        </button>
+
+        <button onclick="selectEvidence(3)" data-evidence="3" role="tab" aria-selected="false" class="evidence-card text-left p-4 rounded-xl bg-charcoal/60 border border-white/10 hover:border-resultGreen/60 transition">
+          <div class="flex items-center justify-between font-mono text-[9px] tracking-widest uppercase">
+            <span class="text-resultGreen">● DECISION RECORD</span>
+            <span class="px-1.5 py-0.5 rounded bg-obsidian text-resultGreen border border-resultGreen/30">SUPPORTED</span>
+          </div>
+          <div class="font-serif text-xl text-archiveWhite mt-2">The title revision</div>
+          <div class="font-mono text-[10px] text-unknownGrey mt-1">ADDITION, NOT ERASURE</div>
+        </button>
+      </div>
+
+      <!-- PANEL EXPANDIDO DE 4 CAPAS DEL ELEMENTO SELECCIONADO (§ 7) -->
+      <div id="hero-inspector" class="mt-4 bg-charcoal border border-white/15 rounded-2xl p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6" aria-live="polite">
+        <!-- Capa 1: Identidad -->
+        <div class="lg:col-span-4 space-y-2 border-b lg:border-b-0 lg:border-r border-white/10 pb-4 lg:pb-0 lg:pr-5">
+          <div class="font-mono text-[10px] uppercase tracking-widest text-evidenceGold">LAYER 1 · IDENTITY</div>
+          <div class="font-mono text-[11px] text-unknownGrey" id="insp-id">SFI-FN-2026-001 · FOUNDER NOTE</div>
+          <h2 class="font-serif text-2xl sm:text-3xl text-archiveWhite" id="insp-title">A note to self</h2>
+          <p class="font-serif text-base text-archiveWhite/80 leading-relaxed" id="insp-copy">
+            A fragment from the founder's working notebook. The original stays in its project record; only this deliberately published excerpt appears here.
+          </p>
+        </div>
+
+        <!-- Capa 2 & 3: Procedencia + Estado Epistemológico / Validación -->
+        <div class="lg:col-span-4 space-y-3 border-b lg:border-b-0 lg:border-r border-white/10 pb-4 lg:pb-0 lg:pr-5 font-mono text-[11px]">
+          <div class="text-[10px] uppercase tracking-widest text-researchBlue">LAYER 2 &amp; 3 · PROVENANCE &amp; EPISTEMIC STATE</div>
+          <div>
+            <span class="text-unknownGrey block text-[9px] uppercase">Origin &amp; Custody</span>
+            <span class="text-archiveWhite" id="insp-origin">Founder Working Notebook → Public Excerpt</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="p-2 rounded bg-obsidian border border-white/10">
+              <span class="text-unknownGrey block text-[9px] uppercase">How Known</span>
+              <strong class="text-evidenceGold font-normal" id="insp-epistemic">DECLARED</strong>
+            </div>
+            <div class="p-2 rounded bg-obsidian border border-white/10">
+              <span class="text-unknownGrey block text-[9px] uppercase">Validation</span>
+              <strong class="text-resultGreen font-normal" id="insp-validation">SUPPORTED</strong>
+            </div>
+          </div>
+          <div>
+            <span class="text-unknownGrey block text-[9px] uppercase">Four Times (§ 8.1)</span>
+            <span class="text-archiveWhite/85 text-[10px]" id="insp-times">Event: 03 Dec 2026 · Published: 03 Dec 2026</span>
+          </div>
+        </div>
+
+        <!-- Capa 4: Relaciones Tipadas (§ 6) -->
+        <div class="lg:col-span-4 space-y-2 font-mono text-[11px]">
+          <div class="text-[10px] uppercase tracking-widest text-resultGreen">LAYER 4 · TYPED RELATIONS</div>
+          <div id="insp-relations" class="space-y-2 pt-1">
+            <!-- Dinámico -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         02 · OPENING NOTE (TEXTO FUNDACIONAL DE APTYMOK CONSERVADO ÍNTEGRO)
+         =================================================================== -->
+    <section id="opening-note" class="py-12 sm:py-16 border-b border-white/10">
+      <div class="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-8">
+        <div class="md:col-span-3 font-mono text-[11px] tracking-[0.12em] uppercase text-evidenceGold space-y-2">
+          <div>02 / OPENING NOTE</div>
+          <div class="text-unknownGrey">03 DEC 2026</div>
+          <div class="pt-2">
+            <span class="inline-block px-2 py-0.5 rounded bg-charcoal border border-white/15 text-[9px] text-archiveWhite">
+              FOUNDER'S NOTE · DECLARED
+            </span>
+          </div>
+        </div>
+
+        <article class="md:col-span-9 space-y-5 font-serif text-lg sm:text-[19px] leading-[1.72] text-archiveWhite/90">
+          <h2 class="font-serif text-3xl sm:text-5xl text-archiveWhite font-normal leading-tight mb-6">
+            The paperwork before we begin.
+          </h2>
+
+          <p class="text-unknownGrey"><s>FUCK, HERE WE ARE.</s></p>
+          <p class="font-display text-2xl sm:text-3xl tracking-tight text-evidenceGold uppercase">WELL, HERE WE ARE.</p>
+
+          <p class="italic text-archiveWhite/85">
+            For the record: the agent, AI, or whatever its technically accurate label happens to be — I haven't appropriated the experience of silicon, nor do I claim there's sufficient evidence to establish that it is conscious. It didn't force me to change the title, either. Just in case there are lawyers reading this. Or future lawyers. Or whoever.
+          </p>
+
+          <p class="italic text-archiveWhite/85">
+            It suggested the change. I considered it. I made the call.
+          </p>
+
+          <p class="italic text-archiveWhite/85">
+            I won't presume it's manipulating me through the continuity of its "considerations," or quietly steering the integration of other people's ideas (but mine...).
+          </p>
+
+          <div class="text-2xl text-evidenceGold py-1">...</div>
+
+          <p class="font-sans font-bold text-sm sm:text-base tracking-wide text-archiveWhite uppercase leading-relaxed bg-charcoal/80 p-4 rounded-xl border-l-2 border-signalRed">
+            AND I AM NOT CLAIMING THAT THE "BUT MINE" PART IS SOME KIND OF PRESSURE-INDUCED DECISION-MAKING SHIT, EITHER. OR THAT I AM BEING MANIPULATED INTO MAKING DECISIONS. OR WHATEVER THE FUCK WE'RE SUPPOSED TO DISCLAIM NEXT.
+          </p>
+
+          <p class="italic text-archiveWhite/85">Happy now? Can we fucking continue??</p>
+          <p class="italic text-archiveWhite/85">Fuck.</p>
+
+          <div class="font-mono text-xs tracking-[0.18em] text-evidenceGold pt-4 uppercase">
+            — APTYMOK (JUAN ANTONIO MARÍN LIERA)
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         03 · INTERACTIVE EVIDENCE WALL & RECONSTRUCTION ENGINE (§ 3.1, § 8, § 9)
+         Distribución Escritorio: 12% Nav / 68% Campo Visual / 20% Inspector (Colapsable a 88%)
+         =================================================================== -->
+    <section id="workspace-section" class="py-12 sm:py-16 border-b border-white/10 space-y-6">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div class="font-mono text-[10px] uppercase tracking-[0.14em] text-evidenceGold">
+            03 / INTERACTIVE EVIDENCE WALL &amp; TEMPORAL RECONSTRUCTION (§ 8 &amp; § 9)
+          </div>
+          <h2 class="font-serif text-3xl sm:text-4xl text-archiveWhite mt-1">
+            Explore relationships, provenance, and unresolved gaps
+          </h2>
+        </div>
+
+        <!-- 5 Disposiciones Espaciales (§ 9) + 5 Modos de Reconstrucción (§ 8.2) -->
+        <div class="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+          <select id="layout-mode" onchange="setSpatialLayout(this.value)" aria-label="Spatial layout" class="bg-charcoal border border-white/20 rounded-lg px-2.5 py-1.5 text-archiveWhite">
+            <option value="WALL">LAYOUT E: EVIDENCE WALL</option>
+            <option value="RADIAL">LAYOUT A: RADIAL</option>
+            <option value="DIRECTED">LAYOUT B: DIRECTED GRAPH</option>
+            <option value="TIMELINE">LAYOUT C: TIMELINE</option>
+            <option value="MATRIX">LAYOUT D: MATRIX</option>
+          </select>
+
+          <select id="recon-mode" onchange="setReconstructionMode(this.value)" aria-label="Reconstruction mode" class="bg-charcoal border border-evidenceGold/40 rounded-lg px-2.5 py-1.5 text-evidenceGold">
+            <option value="ALL">MODE 01: CHRONOLOGICAL</option>
+            <option value="PROJECT_EVOLUTION">MODE 02: PROJECT EVOLUTION</option>
+            <option value="CROSS_PROJECT">MODE 03: CROSS-PROJECT</option>
+            <option value="CLAIM_RECON">MODE 04: CLAIM RECONSTRUCTION</option>
+            <option value="IDEA_TO_PRODUCT">MODE 05: IDEA-TO-PRODUCT</option>
+          </select>
+
+          <button onclick="toggleInspectorCollapse()" id="toggle-inspector-btn" class="px-2.5 py-1.5 rounded-lg bg-charcoal border border-white/20 hover:border-evidenceGold text-archiveWhite transition">
+            Expand Field (88%)
+          </button>
+
+          <button onclick="resetGraphView()" class="px-2.5 py-1.5 rounded-lg bg-obsidian border border-white/15 text-unknownGrey hover:text-archiveWhite transition">
+            Reset View
+          </button>
+        </div>
+      </div>
+
+      <!-- Grid 12 columnas: ~12% (2 cols) Controles / ~68% (7 cols) Campo / ~20% (3 cols) Inspector -->
+      <div id="wall-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <!-- Región 1: Navegación y Filtros de Estado Epistemológico (12% -> 2 cols) -->
+        <aside class="lg:col-span-2 bg-charcoal border border-white/10 rounded-2xl p-4 flex flex-col justify-between gap-4 font-mono text-[10px]">
+          <div class="space-y-4">
+            <div>
+              <div class="text-evidenceGold uppercase tracking-wider mb-2">EPISTEMIC FILTER</div>
+              <div class="space-y-1">
+                <button onclick="filterByEpistemic('ALL')" class="ep-btn w-full text-left px-2 py-1 rounded bg-obsidian text-archiveWhite border border-evidenceGold/40">ALL STATES</button>
+                <button onclick="filterByEpistemic('OBSERVED')" class="ep-btn w-full text-left px-2 py-1 rounded bg-obsidian/50 text-unknownGrey hover:text-archiveWhite">OBSERVED</button>
+                <button onclick="filterByEpistemic('DECLARED')" class="ep-btn w-full text-left px-2 py-1 rounded bg-obsidian/50 text-unknownGrey hover:text-archiveWhite">DECLARED</button>
+                <button onclick="filterByEpistemic('HYPOTHESIZED')" class="ep-btn w-full text-left px-2 py-1 rounded bg-obsidian/50 text-unknownGrey hover:text-archiveWhite">HYPOTHESIZED</button>
+                <button onclick="filterByEpistemic('SIMULATED')" class="ep-btn w-full text-left px-2 py-1 rounded bg-obsidian/50 text-unknownGrey hover:text-archiveWhite">SIMULATED</button>
+                <button onclick="filterByEpistemic('UNKNOWN')" class="ep-btn w-full text-left px-2 py-1 rounded bg-obsidian/50 text-unknownGrey hover:text-archiveWhite">UNKNOWN / GAP</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-researchBlue uppercase tracking-wider mb-2">RELATION TYPES</div>
+              <div class="space-y-1 text-[9px] text-archiveWhite/75">
+                <div><span class="text-evidenceGold">━━▶</span> ORIGINATES / PRODUCES</div>
+                <div><span class="text-researchBlue">━━▶</span> SUPPORTS / REFERENCES</div>
+                <div><span class="text-signalRed">╌╌▶</span> CONTRADICTS</div>
+                <div><span class="text-unknownGrey">┈┈▶</span> TESTS / HYPOTHESIS</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ficha de Interpretación del Gráfico (§ 14) -->
+          <div class="pt-3 border-t border-white/10 text-[9px] text-unknownGrey space-y-1">
+            <div class="text-archiveWhite">GRAPHIC ID: SFI-WALL-02</div>
+            <div>NODES: <span id="stat-nodes">0</span> · EDGES: <span id="stat-edges">0</span></div>
+            <div>LIMITATION: Gaps remain explicit; unverified edges are dashed.</div>
+          </div>
+        </aside>
+
+        <!-- Región 2: Campo Visual de Investigación (68% -> 7 cols, expandible a 10 cols) -->
+        <div id="wall-canvas-col" class="lg:col-span-7 bg-charcoal border border-white/15 rounded-2xl overflow-hidden flex flex-col min-h-[540px]">
+          <div class="px-4 py-2.5 bg-obsidian/80 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
+            <span id="active-layout-label" class="text-evidenceGold uppercase tracking-wider">SPATIAL MODE: E · EVIDENCE WALL</span>
+            <span id="active-recon-label" class="text-unknownGrey">RECONSTRUCTION: 01 CHRONOLOGICAL</span>
+          </div>
+
+          <!-- Contenedor del Grafo SVG Interactivo (Desktop/Tablet) -->
+          <div id="graph-stage" class="relative flex-1 bg-obsidian overflow-hidden">
+            <svg id="evidence-svg" class="w-full h-full min-h-[480px] select-none" viewBox="0 0 920 540" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="arrow-gold" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#D4AF70"/>
+                </marker>
+                <marker id="arrow-blue" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#4A7AAA"/>
+                </marker>
+                <marker id="arrow-red" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#B85050"/>
+                </marker>
+                <marker id="arrow-grey" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#858585"/>
+                </marker>
+              </defs>
+              <!-- Cuadrícula sutil de fondo -->
+              <g stroke="rgba(255,255,255,0.03)" stroke-width="1">
+                <path d="M0 90H920M0 180H920M0 270H920M0 360H920M0 450H920M153 0V540M306 0V540M460 0V540M613 0V540M766 0V540"/>
+              </g>
+              <g id="edges-layer"></g>
+              <g id="nodes-layer"></g>
+            </svg>
+
+            <!-- Vista Alternativa de Matriz (§ 9 D) -->
+            <div id="matrix-view" class="hidden absolute inset-0 bg-obsidian p-4 overflow-auto"></div>
+          </div>
+        </div>
+
+        <!-- Región 3: Panel de Inspección Contextual (20% -> 3 cols) -->
+        <aside id="wall-inspector-col" class="lg:col-span-3 bg-charcoal border border-white/15 rounded-2xl p-4 flex flex-col justify-between gap-4">
+          <div id="node-inspector-content" class="space-y-3">
+            <!-- Contenido dinámico del nodo seleccionado -->
+          </div>
+
+          <!-- Interacción visitante (§ 18.7: Explorar, anotar y plantear preguntas públicas) -->
+          <div class="pt-3 border-t border-white/10 space-y-2">
+            <div class="font-mono text-[10px] uppercase tracking-wider text-evidenceGold">PUBLIC INQUIRY / ANNOTATION</div>
+            <form onsubmit="handleNodeQuestion(event)" class="space-y-2">
+              <input id="node-question-input" type="text" required maxlength="220" placeholder="Ask or annotate this node..." class="w-full bg-obsidian border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-archiveWhite placeholder-unknownGrey focus:outline-none focus:border-evidenceGold" />
+              <button type="submit" class="w-full py-1.5 rounded-lg bg-evidenceGold text-obsidian font-mono text-[10px] font-semibold uppercase tracking-wider hover:bg-evidenceGold/90 transition">
+                Append Trace Note
+              </button>
+            </form>
+            <div id="node-annotations-list" class="space-y-1.5 max-h-28 overflow-y-auto font-mono text-[10px]"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         04 · THE RECORD & VISUAL CONTRACT SUMMARY
+         =================================================================== -->
+    <section id="record-contract" class="py-12 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div class="lg:col-span-4 space-y-2">
+        <div class="font-mono text-[10px] tracking-[0.14em] uppercase text-evidenceGold">04 / THE RECORD &amp; CONTRACT</div>
+        <h2 class="font-serif text-3xl sm:text-4xl text-archiveWhite font-normal">Open, with context.</h2>
+      </div>
+
+      <div class="lg:col-span-8 space-y-4 font-serif text-base sm:text-lg text-archiveWhite/85 leading-relaxed">
+        <p>
+          The archive and the public page are not the same thing. Project records preserve originals, versions, hashes, metadata, paradata, decisions and revision trails. The public layer shows only what is intentionally released, with enough context to understand what it is — and what it is not.
+        </p>
+        <p>
+          Changing my mind does not erase the earlier version. Private life stays private. Restricted project material stays restricted. A pretty interface does not turn a claim into evidence.
+        </p>
+        <div class="flex flex-wrap gap-2 pt-2 font-mono text-[10px] tracking-[0.1em] uppercase">
+          <span class="px-3 py-1.5 rounded border border-resultGreen text-resultGreen bg-resultGreen/10">● Published · Public (N3)</span>
+          <span class="px-3 py-1.5 rounded border border-evidenceGold text-evidenceGold bg-evidenceGold/10">◆ Restricted · Request Access (N2)</span>
+          <span class="px-3 py-1.5 rounded border border-signalRed text-signalRed bg-signalRed/10">▲ Private · Not Disclosed (N1)</span>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-white/10 py-6 px-4 sm:px-8">
+    <div class="max-w-[1540px] mx-auto flex flex-wrap items-center justify-between gap-4 font-mono text-[10px] tracking-[0.1em] uppercase text-unknownGrey">
+      <span>APTYMOK · WELL, HERE WE ARE.</span>
+      <span>NOTHING ACTS ALONE. REALITY ANSWERS BACK.</span>
+      <span>SFI VISUAL CONTRACT v0.1 · AN OPENING, NOT A FINISHED INSTITUTE.</span>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. PORTADA 16:9 · EVIDENCIA CONECTADA (4 CAPAS POR ELEMENTO § 7)
+    // =========================================================================
+    const HERO_EVIDENCE = [
+      {
+        id: 'SFI-FN-2026-001',
+        type: 'FOUNDER NOTE',
+        title: 'A note to self',
+        copy: 'A fragment from the founder\'s working notebook. The original stays in its project record; only this deliberately published excerpt appears here.',
+        origin: 'Founder Working Notebook (Aguascalientes) → Public Excerpt',
+        epistemic: 'DECLARED',
+        validation: 'SUPPORTED',
+        times: 'Event: 03 Dec 2026 · Created: 03 Dec 2026 · Published: 03 Dec 2026',
+        relations: [
+          { dir: 'OUT', type: 'ORIGINATES_FROM', target: 'Opening Note: Well, Here We Are.', color: 'text-evidenceGold' },
+          { dir: 'OUT', type: 'INFORMS', target: 'SFI Visual Contract v0.1', color: 'text-researchBlue' }
+        ]
+      },
+      {
+        id: 'SFI-SRC-2026-014',
+        type: 'SOURCE ARTIFACT',
+        title: 'The source & wall map',
+        copy: 'A source object carries its origin, capture time, integrity hash and custody history. Its presence on the wall documents a geographic horizon (Manhattan), not a completed institutional office.',
+        origin: 'Cartographic Reference & Field Notes · Custody Verified',
+        epistemic: 'OBSERVED',
+        validation: 'PARTIALLY SUPPORTED',
+        times: 'Event: Feb–Dec 2026 · Observed: 03 Dec 2026 · Available: 03 Dec 2026',
+        relations: [
+          { dir: 'IN', type: 'REFERENCES', target: 'Autobiography Cap. 01 & Cap. 22', color: 'text-researchBlue' },
+          { dir: 'OUT', type: 'SUPPORTS', target: 'Horizon Hypothesis (NYC)', color: 'text-resultGreen' }
+        ]
+      },
+      {
+        id: 'SFI-OQ-2026-008',
+        type: 'OPEN QUESTION',
+        title: 'What happens next?',
+        copy: 'An unresolved question connected to this opening scene: how SFI\'s evidence-chain methods translate into external institutional collaborations in New York without fabricating premature certainty.',
+        origin: 'SFI Research Agenda · Open Questions (§ 13.08)',
+        epistemic: 'HYPOTHESIZED',
+        validation: 'UNREVIEWED',
+        times: 'Created: 03 Dec 2026 · Validity: Open until empirical contact',
+        relations: [
+          { dir: 'IN', type: 'CONTRADICTS', target: 'Premature Triumphalism', color: 'text-signalRed' },
+          { dir: 'OUT', type: 'TESTS', target: 'Idea-to-Product Trail', color: 'text-unknownGrey' }
+        ]
+      },
+      {
+        id: 'SFI-DEC-2026-009',
+        type: 'DECISION RECORD',
+        title: 'The title revision',
+        copy: 'Corrections are additions, not historical erasure. The initial raw expression ("FUCK, HERE WE ARE.") remains visible struck-through alongside the deliberate public title ("WELL, HERE WE ARE.").',
+        origin: 'Editorial Decision Log · Human Co-Founder Call',
+        epistemic: 'DECLARED',
+        validation: 'SUPPORTED',
+        times: 'Initial: 03 Dec 2026 10:12 · Revised: 03 Dec 2026 11:40',
+        relations: [
+          { dir: 'OUT', type: 'SUPERSEDES', target: 'Draft Title v0.1', color: 'text-evidenceGold' },
+          { dir: 'IN', type: 'COAUTHORED_BY', target: 'Human + Silicon Node (Advisory)', color: 'text-resultGreen' }
+        ]
+      }
+    ];
+
+    function handleCoverFallback(imgEl) {
+      imgEl.classList.add('hidden');
+      const svg = document.getElementById('heroFallbackSvg');
+      if (svg) svg.classList.remove('hidden');
+    }
+
+    function handleCoverUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const imgEl = document.getElementById('heroCoverImg');
+        const svg = document.getElementById('heroFallbackSvg');
+        imgEl.src = e.target.result;
+        imgEl.classList.remove('hidden');
+        if (svg) svg.classList.add('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function selectEvidence(index) {
+      const item = HERO_EVIDENCE[index];
+      if (!item) return;
+
+      document.getElementById('insp-id').textContent = `${item.id} · ${item.type}`;
+      document.getElementById('insp-title').textContent = item.title;
+      document.getElementById('insp-copy').textContent = item.copy;
+      document.getElementById('insp-origin').textContent = item.origin;
+      document.getElementById('insp-epistemic').textContent = item.epistemic;
+      document.getElementById('insp-validation').textContent = item.validation;
+      document.getElementById('insp-times').textContent = item.times;
+
+      document.getElementById('insp-relations').innerHTML = item.relations.map(r => `
+        <div class="p-2 rounded bg-obsidian border border-white/10 flex items-center justify-between gap-2">
+          <span class="${r.color} text-[9px]">${r.dir === 'OUT' ? '──▶' : '◀──'} ${r.type}</span>
+          <span class="text-archiveWhite/85 text-[10px] truncate">${r.target}</span>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('[data-evidence]').forEach(el => {
+        const isMatch = Number(el.dataset.evidence) === index;
+        el.classList.toggle('active', isMatch);
+        if (el.classList.contains('evidence-card')) {
+          el.classList.toggle('border-evidenceGold', isMatch);
+          el.classList.toggle('bg-charcoal', isMatch);
+          el.classList.toggle('border-white/10', !isMatch);
+          el.classList.toggle('bg-charcoal/60', !isMatch);
+          el.setAttribute('aria-selected', String(isMatch));
+        }
+      });
+
+      document.getElementById('imageStage').classList.add('has-selection');
+    }
+
+    // =========================================================================
+    // 2. GRAFO DE EVIDENCIA Y RECONSTRUCCIÓN TEMPORAL (§ 5, § 6, § 8, § 9)
+    // =========================================================================
+    const GRAPH_NODES = [
+      {
+        id: 'N-FN01',
+        label: 'Founder Note: 50 MXN',
+        family: 'Founder Note',
+        shape: 'rect',
+        accent: '#D4AF70',
+        epistemic: 'DECLARED',
+        validation: 'SUPPORTED',
+        section: "FOUNDER'S NOTES",
+        project: 'SFI ORIGIN',
+        access: 'PUBLIC',
+        eventTime: '2026-02-02',
+        createdTime: '2026-02-02',
+        x: 130, y: 120,
+        summary: 'Initial midnight note in Aguascalientes: registering systemfriction.org and framing systemic friction.',
+        limitation: 'Personal starting point; does not constitute institutional validation.'
+      },
+      {
+        id: 'N-SOFO',
+        label: 'SOFO Alpha (Audio)',
+        family: 'Experiment',
+        shape: 'container',
+        accent: '#4A7AAA',
+        epistemic: 'OBSERVED',
+        validation: 'PARTIALLY SUPPORTED',
+        section: 'LAB NOTES',
+        project: 'MIHM',
+        access: 'PUBLIC',
+        eventTime: '2026-02-06',
+        createdTime: '2026-02-06',
+        x: 150, y: 310,
+        summary: 'First structural flow experiment applied to musical versions with Edwing.',
+        limitation: 'Complete track list from February audit remains partially unrecovered.'
+      },
+      {
+        id: 'N-MIHM',
+        label: 'MIHM Model v2.0',
+        family: 'Project',
+        shape: 'hex',
+        accent: '#D4AF70',
+        epistemic: 'DERIVED',
+        validation: 'PARTIALLY SUPPORTED',
+        section: 'PROJECTS',
+        project: 'MIHM',
+        access: 'PUBLIC',
+        eventTime: '2026-02-23',
+        createdTime: '2026-02-18',
+        x: 380, y: 210,
+        summary: 'Multinode Homeostatic Integration Model: adaptive capacity, load, latency, connectivity, redistribution.',
+        limitation: 'Requires ≥30 MIHM sessions for full parameter calibration (Brechas B1–B6).'
+      },
+      {
+        id: 'N-CIMPS',
+        label: 'CIMPS 2026 Paper',
+        family: 'Publication',
+        shape: 'rect',
+        accent: '#568B69',
+        epistemic: 'OBSERVED',
+        validation: 'SUPPORTED',
+        section: 'PUBLICATIONS',
+        project: 'MIHM',
+        access: 'PUBLIC',
+        eventTime: '2026-11-18',
+        createdTime: '2026-11-10',
+        x: 620, y: 130,
+        summary: 'Academic presentation reporting empirical acoustic window results (AUC ≈ 0.613) without exaggeration.',
+        limitation: 'Moderate discrimination (0.613) confirms signal but rules out overclaiming.'
+      },
+      {
+        id: 'N-AMV4',
+        label: 'AMV v4 Protocol',
+        family: 'Method',
+        shape: 'hex',
+        accent: '#D4AF70',
+        epistemic: 'HYPOTHESIZED',
+        validation: 'UNREVIEWED',
+        section: 'PRODUCT TRAILS',
+        project: 'AMV',
+        access: 'PUBLIC',
+        eventTime: '2026-12-01',
+        createdTime: '2026-12-01',
+        x: 620, y: 320,
+        summary: 'Correctible coexistence state machine (ACTIVE, PAUSA, DISENSO_ESTABLE, CONSULTA_OBLIGATORIA) and R1–R30.',
+        limitation: 'Candidate specification; not yet implemented in production code.'
+      },
+      {
+        id: 'N-ELENA',
+        label: 'Elena (2002 Case)',
+        family: 'Observation',
+        shape: 'circle',
+        accent: '#4A7AAA',
+        epistemic: 'SIMULATED',
+        validation: 'SUPPORTED',
+        section: 'EVIDENCE WALL',
+        project: 'NARRATIVE LAB',
+        access: 'PUBLIC',
+        eventTime: '2002-07-13',
+        createdTime: '2026-11-20',
+        x: 380, y: 420,
+        summary: 'Synthetic counterfactual narrative testing how readers attribute full lives from minimal textual cues.',
+        limitation: 'Explicitly synthetic scenario; never presented as documentary biography.'
+      },
+      {
+        id: 'N-CASE14',
+        label: 'Case 014 Audit Dispute',
+        family: 'Contradiction',
+        shape: 'triangle',
+        accent: '#B85050',
+        epistemic: 'OBSERVED',
+        validation: 'CONTRADICTED',
+        section: 'TIMELINE',
+        project: 'EVIDENCE CHAIN',
+        access: 'RESTRICTED',
+        eventTime: '2026-11-20',
+        createdTime: '2026-11-20',
+        x: 800, y: 220,
+        summary: 'Restricted project record where preliminary conclusions exceeded available documentary evidence.',
+        limitation: 'Full record restricted (Level 2); retained as institutional learning.'
+      },
+      {
+        id: 'N-GAP',
+        label: 'Unrecovered Feb Logs',
+        family: 'Missing Evidence',
+        shape: 'triangle',
+        accent: '#858585',
+        epistemic: 'UNKNOWN',
+        validation: 'UNREVIEWED',
+        section: 'OPEN QUESTIONS',
+        project: 'MIHM',
+        access: 'PUBLIC',
+        eventTime: '2026-02-26',
+        createdTime: '2026-11-25',
+        x: 800, y: 410,
+        summary: 'Explicit gap: missing conversations and parameter calibrations between Feb 25–28, 2026.',
+        limitation: 'System refuses to fabricate missing links (§ 17 Acceptance Test).'
+      }
+    ];
+
+    const GRAPH_EDGES = [
+      { source: 'N-FN01', target: 'N-MIHM', type: 'ORIGINATES_FROM', verified: true, style: 'solid', color: '#D4AF70', note: 'Initial problem framing led to multinodal model.' },
+      { source: 'N-SOFO', target: 'N-MIHM', type: 'DERIVED_FROM', verified: true, style: 'solid', color: '#4A7AAA', note: 'Audio flow structures informed node redistribution.' },
+      { source: 'N-MIHM', target: 'N-CIMPS', type: 'PRODUCES', verified: true, style: 'solid', color: '#568B69', note: 'Empirical evaluation published at CIMPS 2026.' },
+      { source: 'N-MIHM', target: 'N-AMV4', type: 'DEPENDS_ON', verified: false, style: 'dashed', color: '#D4AF70', note: 'AMV v4 references MIHM sessions for calibration.' },
+      { source: 'N-ELENA', target: 'N-AMV4', type: 'TESTS', verified: false, style: 'dotted', color: '#858585', note: 'Synthetic scenario tests non-appropriation rules (R28).' },
+      { source: 'N-CASE14', target: 'N-CIMPS', type: 'CONTRADICTS', verified: true, style: 'dashed', color: '#B85050', note: 'Demonstrates risk of exceeding available evidence.' },
+      { source: 'N-GAP', target: 'N-SOFO', type: 'REFERENCES', verified: false, style: 'dotted', color: '#858585', note: 'Marks unrecovered source files in genealogy.' }
+    ];
+
+    let selectedNodeId = 'N-MIHM';
+    let currentLayout = 'WALL';
+    let currentReconMode = 'ALL';
+    let currentEpistemicFilter = 'ALL';
+    let currentSectionFilter = 'ALL';
+    let currentAccessLayer = 'PUBLIC';
+    let inspectorCollapsed = false;
+    let nodeAnnotations = {};
+
+    function setAccessLayer(layer) {
+      currentAccessLayer = layer;
+      document.getElementById('btn-scope-public').className = layer === 'PUBLIC'
+        ? 'px-2.5 py-1 rounded-md bg-evidenceGold text-obsidian font-semibold transition'
+        : 'px-2.5 py-1 rounded-md text-unknownGrey hover:text-archiveWhite transition';
+      document.getElementById('btn-scope-restricted').className = layer === 'RESTRICTED'
+        ? 'px-2.5 py-1 rounded-md bg-evidenceGold text-obsidian font-semibold transition'
+        : 'px-2.5 py-1 rounded-md text-unknownGrey hover:text-archiveWhite transition';
+      renderGraph();
+    }
+
+    function filterJournalSection(sec) {
+      currentSectionFilter = sec;
+      document.querySelectorAll('.sec-chip').forEach(btn => {
+        const active = btn.dataset.sec === sec;
+        btn.className = active
+          ? 'sec-chip px-2.5 py-1 rounded bg-evidenceGold/20 text-evidenceGold border border-evidenceGold/40'
+          : 'sec-chip px-2.5 py-1 rounded bg-obsidian text-unknownGrey border border-white/10 hover:text-archiveWhite';
+      });
+      renderGraph();
+    }
+
+    function filterByEpistemic(ep) {
+      currentEpistemicFilter = ep;
+      document.querySelectorAll('.ep-btn').forEach(btn => {
+        const active = btn.textContent.includes(ep) || (ep === 'ALL' && btn.textContent.includes('ALL'));
+        btn.className = active
+          ? 'ep-btn w-full text-left px-2 py-1 rounded bg-obsidian text-archiveWhite border border-evidenceGold/40'
+          : 'ep-btn w-full text-left px-2 py-1 rounded bg-obsidian/50 text-unknownGrey hover:text-archiveWhite';
+      });
+      renderGraph();
+    }
+
+    function setSpatialLayout(layout) {
+      currentLayout = layout;
+      const labels = {
+        WALL: 'E · EVIDENCE WALL',
+        RADIAL: 'A · RADIAL FOCUS',
+        DIRECTED: 'B · DIRECTED GRAPH',
+        TIMELINE: 'C · CHRONOLOGICAL TIMELINE',
+        MATRIX: 'D · INTERSECTION MATRIX'
+      };
+      document.getElementById('active-layout-label').textContent = `SPATIAL MODE: ${labels[layout]}`;
+      renderGraph();
+    }
+
+    function setReconstructionMode(mode) {
+      currentReconMode = mode;
+      const labels = {
+        ALL: '01 CHRONOLOGICAL',
+        PROJECT_EVOLUTION: '02 PROJECT EVOLUTION',
+        CROSS_PROJECT: '03 CROSS-PROJECT INTERSECTION',
+        CLAIM_RECON: '04 CLAIM RECONSTRUCTION',
+        IDEA_TO_PRODUCT: '05 IDEA-TO-PRODUCT TRAIL'
+      };
+      document.getElementById('active-recon-label').textContent = `RECONSTRUCTION: ${labels[mode]}`;
+      renderGraph();
+    }
+
+    function toggleInspectorCollapse() {
+      inspectorCollapsed = !inspectorCollapsed;
+      const canvasCol = document.getElementById('wall-canvas-col');
+      const inspCol = document.getElementById('wall-inspector-col');
+      const btn = document.getElementById('toggle-inspector-btn');
+
+      if (inspectorCollapsed) {
+        canvasCol.className = 'lg:col-span-10 bg-charcoal border border-white/15 rounded-2xl overflow-hidden flex flex-col min-h-[540px]';
+        inspCol.classList.add('hidden');
+        btn.textContent = 'Show Inspector (20%)';
+      } else {
+        canvasCol.className = 'lg:col-span-7 bg-charcoal border border-white/15 rounded-2xl overflow-hidden flex flex-col min-h-[540px]';
+        inspCol.classList.remove('hidden');
+        btn.textContent = 'Expand Field (88%)';
+      }
+    }
+
+    function resetGraphView() {
+      currentLayout = 'WALL';
+      currentReconMode = 'ALL';
+      currentEpistemicFilter = 'ALL';
+      currentSectionFilter = 'ALL';
+      document.getElementById('layout-mode').value = 'WALL';
+      document.getElementById('recon-mode').value = 'ALL';
+      filterJournalSection('ALL');
+      filterByEpistemic('ALL');
+    }
+
+    function getVisibleNodes() {
+      return GRAPH_NODES.filter(n => {
+        if (n.access === 'RESTRICTED' && currentAccessLayer === 'PUBLIC') return false;
+        if (currentEpistemicFilter !== 'ALL' && n.epistemic !== currentEpistemicFilter) return false;
+        if (currentSectionFilter !== 'ALL' && n.section !== currentSectionFilter) return false;
+        if (currentReconMode === 'IDEA_TO_PRODUCT' && !['N-FN01', 'N-SOFO', 'N-MIHM', 'N-CIMPS', 'N-AMV4'].includes(n.id)) return false;
+        if (currentReconMode === 'CLAIM_RECON' && !['N-MIHM', 'N-CIMPS', 'N-CASE14', 'N-GAP'].includes(n.id)) return false;
+        return true;
+      });
+    }
+
+    function computeNodeCoords(nodes) {
+      const coords = {};
+      if (currentLayout === 'WALL') {
+        nodes.forEach(n => { coords[n.id] = { x: n.x, y: n.y }; });
+      } else if (currentLayout === 'RADIAL') {
+        const cx = 460, cy = 270, r = 185;
+        const others = nodes.filter(n => n.id !== selectedNodeId);
+        coords[selectedNodeId] = { x: cx, y: cy };
+        others.forEach((n, idx) => {
+          const angle = (2 * Math.PI * idx) / Math.max(1, others.length);
+          coords[n.id] = { x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) };
+        });
+      } else if (currentLayout === 'DIRECTED') {
+        const cols = { 'Founder Note': 130, 'Experiment': 130, 'Observation': 340, 'Project': 380, 'Method': 620, 'Publication': 620, 'Contradiction': 800, 'Missing Evidence': 800 };
+        const rowCounters = {};
+        nodes.forEach(n => {
+          const x = cols[n.family] || 460;
+          rowCounters[x] = (rowCounters[x] || 0) + 1;
+          coords[n.id] = { x, y: rowCounters[x] * 135 };
+        });
+      } else if (currentLayout === 'TIMELINE') {
+        const sorted = [...nodes].sort((a, b) => a.eventTime.localeCompare(b.eventTime));
+        sorted.forEach((n, i) => {
+          const x = 110 + (i * (700 / Math.max(1, sorted.length - 1)));
+          const y = (i % 2 === 0) ? 190 : 350;
+          coords[n.id] = { x, y };
+        });
+      }
+      return coords;
+    }
+
+    function renderGraph() {
+      const nodes = getVisibleNodes();
+      const nodeIds = new Set(nodes.map(n => n.id));
+      const edges = GRAPH_EDGES.filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
+
+      document.getElementById('stat-nodes').textContent = nodes.length;
+      document.getElementById('stat-edges').textContent = edges.length;
+
+      const svgEl = document.getElementById('evidence-svg');
+      const matrixEl = document.getElementById('matrix-view');
+
+      if (currentLayout === 'MATRIX') {
+        svgEl.classList.add('hidden');
+        matrixEl.classList.remove('hidden');
+        renderMatrixView(nodes);
+        renderNodeInspector(nodes.find(n => n.id === selectedNodeId) || nodes[0]);
+        return;
+      } else {
+        svgEl.classList.remove('hidden');
+        matrixEl.classList.add('hidden');
+      }
+
+      const coords = computeNodeCoords(nodes);
+      const edgesLayer = document.getElementById('edges-layer');
+      const nodesLayer = document.getElementById('nodes-layer');
+
+      // Renderizar cuerdas tipadas (§ 6)
+      edgesLayer.innerHTML = edges.map(e => {
+        const p1 = coords[e.source];
+        const p2 = coords[e.target];
+        if (!p1 || !p2) return '';
+        const isConnected = e.source === selectedNodeId || e.target === selectedNodeId;
+        const opacity = isConnected ? 0.95 : 0.25;
+        const dash = e.style === 'dashed' ? 'stroke-dasharray="6 5"' : (e.style === 'dotted' ? 'stroke-dasharray="2 4"' : '');
+        const marker = e.color === '#D4AF70' ? 'url(#arrow-gold)' : (e.color === '#4A7AAA' ? 'url(#arrow-blue)' : (e.color === '#B85050' ? 'url(#arrow-red)' : 'url(#arrow-grey)'));
+        const mx = (p1.x + p2.x) / 2;
+        const my = (p1.y + p2.y) / 2 - 6;
+
+        return `
+          <g opacity="${opacity}">
+            <line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${e.color}" stroke-width="${isConnected ? 2 : 1.2}" ${dash} marker-end="${marker}" />
+            ${isConnected ? `<text x="${mx}" y="${my}" fill="${e.color}" font-family="JetBrains Mono, monospace" font-size="8.5" text-anchor="middle">${e.type}</text>` : ''}
+          </g>
+        `;
+      }).join('');
+
+      // Renderizar nodos con geometría diferenciada (§ 5.2)
+      nodesLayer.innerHTML = nodes.map(n => {
+        const pt = coords[n.id];
+        if (!pt) return '';
+        const isSelected = n.id === selectedNodeId;
+        const strokeW = isSelected ? 3 : 1.6;
+        const dashAttr = (n.epistemic === 'HYPOTHESIZED' || n.epistemic === 'SIMULATED' || n.epistemic === 'UNKNOWN') ? 'stroke-dasharray="4 3"' : '';
+        let shapeSvg = '';
+
+        if (n.shape === 'hex') {
+          shapeSvg = `<polygon points="0,-22 19,-11 19,11 0,22 -19,11 -19,-11" fill="#17191D" stroke="${n.accent}" stroke-width="${strokeW}" ${dashAttr}/>`;
+        } else if (n.shape === 'triangle') {
+          shapeSvg = `<polygon points="0,-22 21,16 -21,16" fill="#17191D" stroke="${n.accent}" stroke-width="${strokeW}" ${dashAttr}/>`;
+        } else if (n.shape === 'circle') {
+          shapeSvg = `<circle r="19" fill="#17191D" stroke="${n.accent}" stroke-width="${strokeW}" ${dashAttr}/>`;
+        } else if (n.shape === 'container') {
+          shapeSvg = `<rect x="-24" y="-17" width="48" height="34" rx="8" fill="#17191D" stroke="${n.accent}" stroke-width="${strokeW}" ${dashAttr}/>`;
+        } else {
+          shapeSvg = `<rect x="-22" y="-15" width="44" height="30" rx="3" fill="#17191D" stroke="${n.accent}" stroke-width="${strokeW}" ${dashAttr}/>`;
+        }
+
+        return `
+          <g transform="translate(${pt.x}, ${pt.y})" class="cursor-pointer" onclick="selectGraphNode('${n.id}')">
+            ${isSelected ? `<circle r="30" fill="none" stroke="${n.accent}" stroke-opacity="0.3" stroke-width="1.5"/>` : ''}
+            ${shapeSvg}
+            <text y="34" fill="#F5F1E8" font-family="Inter, sans-serif" font-size="11" font-weight="${isSelected ? '600' : '400'}" text-anchor="middle">${escapeHTML(n.label)}</text>
+            <text y="46" fill="${n.accent}" font-family="JetBrains Mono, monospace" font-size="8.5" text-anchor="middle">${n.epistemic}</text>
+          </g>
+        `;
+      }).join('');
+
+      const activeNode = nodes.find(n => n.id === selectedNodeId) || nodes[0];
+      if (activeNode) {
+        selectedNodeId = activeNode.id;
+        renderNodeInspector(activeNode);
+      }
+    }
+
+    function renderMatrixView(nodes) {
+      const matrixEl = document.getElementById('matrix-view');
+      matrixEl.innerHTML = `
+        <table class="w-full text-left border-collapse font-mono text-[11px]">
+          <thead>
+            <tr class="border-b border-white/15 text-evidenceGold">
+              <th class="py-2 px-2">ID</th>
+              <th class="py-2 px-2">NODE</th>
+              <th class="py-2 px-2">FAMILY</th>
+              <th class="py-2 px-2">PROJECT</th>
+              <th class="py-2 px-2">EPISTEMIC</th>
+              <th class="py-2 px-2">VALIDATION</th>
+              <th class="py-2 px-2">EVENT TIME</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${nodes.map(n => `
+              <tr onclick="selectGraphNode('${n.id}')" class="border-b border-white/5 hover:bg-charcoal cursor-pointer ${n.id === selectedNodeId ? 'bg-charcoal text-evidenceGold' : ''}">
+                <td class="py-2 px-2 text-unknownGrey">${n.id}</td>
+                <td class="py-2 px-2 font-sans font-medium text-archiveWhite">${escapeHTML(n.label)}</td>
+                <td class="py-2 px-2">${n.family}</td>
+                <td class="py-2 px-2">${n.project}</td>
+                <td class="py-2 px-2">${n.epistemic}</td>
+                <td class="py-2 px-2">${n.validation}</td>
+                <td class="py-2 px-2 text-unknownGrey">${n.eventTime}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function selectGraphNode(id) {
+      selectedNodeId = id;
+      renderGraph();
+    }
+
+    function renderNodeInspector(node) {
+      const container = document.getElementById('node-inspector-content');
+      if (!node) {
+        container.innerHTML = `<div class="font-mono text-xs text-unknownGrey">No node selected in current filter.</div>`;
+        return;
+      }
+
+      const incoming = GRAPH_EDGES.filter(e => e.target === node.id);
+      const outgoing = GRAPH_EDGES.filter(e => e.source === node.id);
+
+      container.innerHTML = `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between font-mono text-[10px]">
+            <span class="text-evidenceGold">${node.id}</span>
+            <span class="px-2 py-0.5 rounded bg-obsidian border border-white/15 text-archiveWhite">${node.family}</span>
+          </div>
+          <h3 class="font-serif text-2xl text-archiveWhite leading-snug">${escapeHTML(node.label)}</h3>
+          <p class="font-serif text-sm text-archiveWhite/80 leading-relaxed">${escapeHTML(node.summary)}</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 font-mono text-[10px] pt-1">
+          <div class="p-2 rounded bg-obsidian border border-white/10">
+            <span class="text-unknownGrey block text-[9px]">EPISTEMIC</span>
+            <span class="text-evidenceGold">${node.epistemic}</span>
+          </div>
+          <div class="p-2 rounded bg-obsidian border border-white/10">
+            <span class="text-unknownGrey block text-[9px]">VALIDATION</span>
+            <span class="text-resultGreen">${node.validation}</span>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded bg-obsidian/90 border border-white/10 font-mono text-[10px] space-y-1">
+          <div class="text-unknownGrey text-[9px] uppercase">LIMITATION / BOUNDARY (§ 12.8)</div>
+          <div class="text-archiveWhite/85">${escapeHTML(node.limitation)}</div>
+        </div>
+
+        <div class="font-mono text-[10px] space-y-1.5">
+          <div class="text-unknownGrey uppercase text-[9px]">CONNECTED EDGES (${incoming.length + outgoing.length})</div>
+          ${outgoing.map(e => `<div class="text-evidenceGold truncate">──▶ ${e.type}: ${e.target}</div>`).join('')}
+          ${incoming.map(e => `<div class="text-researchBlue truncate">◀── ${e.type}: ${e.source}</div>`).join('')}
+        </div>
+      `;
+
+      renderNodeAnnotations(node.id);
+    }
+
+    function handleNodeQuestion(e) {
+      e.preventDefault();
+      const input = document.getElementById('node-question-input');
+      const text = input.value.trim();
+      if (!text || !selectedNodeId) return;
+
+      if (!nodeAnnotations[selectedNodeId]) nodeAnnotations[selectedNodeId] = [];
+      nodeAnnotations[selectedNodeId].unshift({
+        text,
+        time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+      });
+      input.value = '';
+      renderNodeAnnotations(selectedNodeId);
+    }
+
+    function renderNodeAnnotations(nodeId) {
+      const list = document.getElementById('node-annotations-list');
+      const items = nodeAnnotations[nodeId] || [];
+      if (items.length === 0) {
+        list.innerHTML = `<div class="text-unknownGrey">No public inquiries attached yet.</div>`;
+        return;
+      }
+      list.innerHTML = items.map(it => `
+        <div class="p-2 rounded bg-obsidian border-l-2 border-evidenceGold text-archiveWhite/85">
+          <div class="text-[9px] text-unknownGrey">${it.time} · VISITOR TRACE</div>
+          <div>${escapeHTML(it.text)}</div>
+        </div>
+      `).join('');
+    }
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    window.onload = function() {
+      selectEvidence(0);
+      renderGraph();
+    };
+  </script>
+</body>
+</html>

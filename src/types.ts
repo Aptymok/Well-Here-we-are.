@@ -1,0 +1,207 @@
+export type TemporalEra = 'dawn' | 'day' | 'dusk' | 'night';
+
+export type TypographyStyleMood = 'monograph' | 'gazette' | 'salon' | 'notebook';
+export type LayoutPatternMood = 'asymmetric' | 'broadsheet' | 'gallery';
+
+export interface GenerativeCulturalTheme {
+  era: TemporalEra;
+  eraLabel: string;
+  typographyMood: TypographyStyleMood;
+  typographyLabel: string;
+  layoutPattern: LayoutPatternMood;
+  layoutLabel: string;
+  culturalNote: string;
+  headlineTracking: string;
+  headlineStyle: 'normal' | 'italic';
+  bodyLeading: string;
+  harmonicSeed: number;
+}
+
+export type EpistemicState =
+  | 'OBSERVED'
+  | 'DECLARED'
+  | 'DERIVED'
+  | 'HYPOTHESIZED'
+  | 'SIMULATED'
+  | 'UNKNOWN';
+
+export type ValidationState =
+  | 'SUPPORTED'
+  | 'PARTIALLY SUPPORTED'
+  | 'UNREVIEWED'
+  | 'CONTRADICTED';
+
+export type AccessLayer = 'PUBLIC' | 'RESTRICTED';
+
+export type SpatialLayout = 'WALL' | 'RADIAL' | 'DIRECTED' | 'TIMELINE' | 'MATRIX';
+
+export type ReconstructionMode =
+  | 'ALL'
+  | 'PROJECT_EVOLUTION'
+  | 'CROSS_PROJECT'
+  | 'CLAIM_RECON'
+  | 'IDEA_TO_PRODUCT';
+
+export interface HeroEvidenceItem {
+  id: string;
+  type: string;
+  title: string;
+  copy: string;
+  origin: string;
+  epistemic: EpistemicState;
+  validation: ValidationState;
+  times: string;
+  pinX: number;
+  pinY: number;
+  shape: 'diamond' | 'square' | 'triangle' | 'circle';
+  boroughZone: string;
+  relations: Array<{
+    dir: 'IN' | 'OUT';
+    type: string;
+    target: string;
+  }>;
+}
+
+export interface ArticleDispatch {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string;
+  category:
+    | 'Civic & Transit'
+    | 'Cultural Institutions'
+    | 'Housing & Urban Form'
+    | 'Founder Chronicles'
+    | 'Methodology';
+  author: string;
+  publishedAt: string;
+  readTimeMinutes: number;
+  seoTitle: string;
+  seoDescription: string;
+  keywords: string[];
+  epistemic: EpistemicState;
+  manhattanDistrict: string;
+  excerpt: string;
+  pullQuote: string;
+  bodyParagraphs: string[];
+  marginNotes: Array<{
+    ref: string;
+    text: string;
+  }>;
+  linkedNodeIds?: string[];
+  attachedMediaIds?: string[];
+}
+
+export interface GroundedSource {
+  title: string;
+  uri: string;
+}
+
+export interface MediaArtifact {
+  id: string;
+  kind: 'photo' | 'video' | 'talk' | 'document';
+  title: string;
+  caption: string;
+  mimeType: string;
+  url: string;
+  uploadedAt: string;
+  location: string;
+  epistemic: EpistemicState;
+  linkedNodeIds: string[];
+  linkedJourneyIds: string[];
+}
+
+export interface JourneyLogEntry {
+  id: string;
+  date: string;
+  timestamp: string;
+  phase: string;
+  location: string;
+  boroughZone: string;
+  coordinatesLabel: string;
+  encounteredOrg: string;
+  energyMood: 'reflective' | 'pressured' | 'exploratory' | 'anchored';
+  rawNote: string;
+  epistemic: EpistemicState;
+  systemicTheme: string;
+  manhattanRealWorldSignals: string[];
+  aiInsight: string;
+  actionableNextMoves: string[];
+  nextStep: string;
+  manhattanConnection: string;
+  groundedSources: GroundedSource[];
+  attachedMediaIds: string[];
+  linkedNodeIds: string[];
+  culturalFormMood: 'origin' | 'transit' | 'threshold' | 'immersion';
+}
+
+export interface OrganizationInvestigation {
+  id: string;
+  organization: string;
+  district: string;
+  sector: string;
+  headline: string;
+  summary: string;
+  observedFacts: string[];
+  systemicFrictionPoints: string[];
+  sfiValueAdd: string[];
+  hypothesizedDynamics: string[];
+  knownGaps: string[];
+  epistemic: EpistemicState;
+  validation: ValidationState;
+  updatedAt: string;
+  sources: GroundedSource[];
+  coordinates: { x: number; y: number };
+}
+
+export interface GraphNode {
+  id: string;
+  label: string;
+  family:
+    | 'Founder Note'
+    | 'Experiment'
+    | 'Project'
+    | 'Publication'
+    | 'Method'
+    | 'Observation'
+    | 'Contradiction'
+    | 'Missing Evidence';
+  shape: 'rect' | 'container' | 'hex' | 'triangle' | 'circle';
+  epistemic: EpistemicState;
+  validation: ValidationState;
+  section: string;
+  project: string;
+  access: AccessLayer;
+  eventTime: string;
+  createdTime: string;
+  x: number;
+  y: number;
+  summary: string;
+  limitation: string;
+  attachedMediaIds?: string[];
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  type: string;
+  verified: boolean;
+  style: 'solid' | 'dashed' | 'dotted';
+  note: string;
+}
+
+export interface NodeInquiry {
+  id: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface JournalStoreState {
+  articles: ArticleDispatch[];
+  journeyLogs: JourneyLogEntry[];
+  investigations: OrganizationInvestigation[];
+  mediaArtifacts: MediaArtifact[];
+  graphNodes: GraphNode[];
+  graphEdges: GraphEdge[];
+  inquiries: Record<string, NodeInquiry[]>;
+}

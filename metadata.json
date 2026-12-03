@@ -1,0 +1,6 @@
+{
+  "name": "SFI Manhattan Journal",
+  "description": "Independent editorial blog and AI-assisted systemic investigation journal exploring Manhattan organizations, urban friction, and Juan's documented journey to New York City.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

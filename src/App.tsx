@@ -1,0 +1,358 @@
+import { useEffect, useMemo, useState } from 'react';
+import { INITIAL_STORE_STATE } from './data/sfiSeedData';
+import { buildGenerativeTheme, detectManhattanEra } from './lib/generativeCulture';
+import { ManhattanCulturalPlate } from './components/ManhattanCulturalPlate';
+import { JournalSection } from './components/JournalSection';
+import { JuanJourneySection } from './components/JuanJourneySection';
+import { ManhattanInvestigationsDashboard } from './components/ManhattanInvestigationsDashboard';
+import { EvidenceGraphSection } from './components/EvidenceGraphSection';
+import { AuthorConsole } from './components/AuthorConsole';
+import type {
+  ArticleDispatch,
+  JournalStoreState,
+  JourneyLogEntry,
+  LayoutPatternMood,
+  NodeInquiry,
+  OrganizationInvestigation,
+  TemporalEra,
+  TypographyStyleMood,
+} from './types';
+
+const ERA_OPTIONS: Array<{ id: TemporalEra; label: string }> = [
+  { id: 'dawn', label: 'Dawn Limestone' },
+  { id: 'day', label: 'Daylight Broadsheet' },
+  { id: 'dusk', label: 'Golden Ochre' },
+  { id: 'night', label: 'Nocturnal Salon' },
+];
+
+export default function App() {
+  const [store, setStore] = useState<JournalStoreState>(INITIAL_STORE_STATE);
+  const [viewMode, setViewMode] = useState<'reader' | 'console'>('reader');
+  const [era, setEra] = useState<TemporalEra>(() => detectManhattanEra());
+  const [autoEra, setAutoEra] = useState(true);
+  const [typographyOverride, setTypographyOverride] =
+    useState<TypographyStyleMood | null>(null);
+  const [layoutOverride, setLayoutOverride] = useState<LayoutPatternMood | null>(null);
+
+  const generativeTheme = useMemo(
+    () =>
+      buildGenerativeTheme(
+        era,
+        store.journeyLogs.length,
+        typographyOverride,
+        layoutOverride
+      ),
+    [era, store.journeyLogs.length, typographyOverride, layoutOverride]
+  );
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-era', era);
+  }, [era]);
+
+  useEffect(() => {
+    if (!autoEra) return;
+    const interval = setInterval(() => {
+      setEra(detectManhattanEra());
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [autoEra]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/state')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: JournalStoreState | null) => {
+        if (!cancelled && data && Array.isArray(data.articles)) {
+          setStore(data);
+        }
+      })
+      .catch(() => {
+        // Seed state remains active if offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handlePublishArticle = (article: ArticleDispatch) => {
+    setStore((prev) => ({
+      ...prev,
+      articles: [article, ...prev.articles],
+    }));
+  };
+
+  const handleAddJourneyLog = (entry: JourneyLogEntry) => {
+    setStore((prev) => ({
+      ...prev,
+      journeyLogs: [entry, ...prev.journeyLogs],
+    }));
+  };
+
+  const handleAddInvestigation = (inv: OrganizationInvestigation) => {
+    setStore((prev) => ({
+      ...prev,
+      investigations: [inv, ...prev.investigations],
+    }));
+  };
+
+  const handleAddNodeInquiry = (nodeId: string, inquiry: NodeInquiry) => {
+    setStore((prev) => ({
+      ...prev,
+      inquiries: {
+        ...prev.inquiries,
+        [nodeId]: [inquiry, ...(prev.inquiries[nodeId] || [])],
+      },
+    }));
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-ink)]">
+      {/* 3-Zone Top Bar Contract */}
+      <header className="sticky top-0 z-40 bg-[var(--bg-canvas)]/95 backdrop-blur-sm border-b border-[var(--border-hairline)]">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-8">
+          <a
+            href="#plate-section"
+            onClick={() => setViewMode('reader')}
+            className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-ink)] whitespace-nowrap shrink-0"
+          >
+            SFI Manhattan Journal
+          </a>
+
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-[var(--text-secondary)]"
+          >
+            <a
+              href="#journey-section"
+              onClick={() => setViewMode('reader')}
+              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Juan’s Journey
+            </a>
+            <a
+              href="#investigations-section"
+              onClick={() => setViewMode('reader')}
+              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Manhattan Inquiry
+            </a>
+            <a
+              href="#journal-section"
+              onClick={() => setViewMode('reader')}
+              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Essays
+            </a>
+            <a
+              href="#evidence-graph-section"
+              onClick={() => setViewMode('reader')}
+              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Evidence Wall
+            </a>
+            <a
+              href="#contract-section"
+              onClick={() => setViewMode('reader')}
+              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              Contract
+            </a>
+          </nav>
+
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode((m) => (m === 'reader' ? 'console' : 'reader'));
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--accent-primary)',
+              color: 'var(--accent-primary-ink)',
+            }}
+          >
+            {viewMode === 'reader' ? 'Author Console' : 'Public Reader View'}
+          </button>
+        </div>
+      </header>
+
+      {/* Living Cultural Atmosphere Bar (shifts palette, typography mood & layout pattern) */}
+      <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="text-[var(--text-secondary)]">
+            {viewMode === 'reader'
+              ? 'Public Reader View · What every visitor discovers from search and social links'
+              : 'Juan’s Studio Console · Write dispatches, upload photos/videos/talks, and edit graph nodes'}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="flex flex-wrap items-center gap-1"
+              role="group"
+              aria-label="Cultural light phase"
+            >
+              {ERA_OPTIONS.map((opt) => {
+                const active = era === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setAutoEra(false);
+                      setEra(opt.id);
+                    }}
+                    className={`px-2.5 py-1 rounded text-[11px] transition cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-ink)] border border-[var(--accent-primary)] font-medium'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <select
+              aria-label="Layout cadence"
+              value={generativeTheme.layoutPattern}
+              onChange={(e) => setLayoutOverride(e.target.value as LayoutPatternMood)}
+              className="px-2 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-ink)]"
+            >
+              <option value="asymmetric">Cadence: Monograph</option>
+              <option value="broadsheet">Cadence: Broadsheet</option>
+              <option value="gallery">Cadence: Gallery</option>
+            </select>
+
+            <select
+              aria-label="Typography mood"
+              value={generativeTheme.typographyMood}
+              onChange={(e) => setTypographyOverride(e.target.value as TypographyStyleMood)}
+              className="px-2 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-ink)]"
+            >
+              <option value="monograph">Type: Upright Serif</option>
+              <option value="gazette">Type: Gazette</option>
+              <option value="salon">Type: Italic Salon</option>
+              <option value="notebook">Type: Notebook</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAutoEra(true);
+                setTypographyOverride(null);
+                setLayoutOverride(null);
+                setEra(detectManhattanEra());
+              }}
+              className={`px-2 py-1 rounded font-mono text-[10px] transition cursor-pointer whitespace-nowrap ${
+                autoEra && !typographyOverride && !layoutOverride
+                  ? 'text-[var(--accent-verified)] underline underline-offset-4'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
+              }`}
+            >
+              Auto NYC Rhythm
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {viewMode === 'console' ? (
+        <AuthorConsole
+          store={store}
+          onExitConsole={() => setViewMode('reader')}
+          onRefreshState={setStore}
+        />
+      ) : (
+        <main className="max-w-[1360px] mx-auto px-4 sm:px-8">
+          <ManhattanCulturalPlate
+            theme={generativeTheme}
+            journeyCount={store.journeyLogs.length}
+            investigationCount={store.investigations.length}
+          />
+
+          <JuanJourneySection
+            logs={store.journeyLogs}
+            mediaArtifacts={store.mediaArtifacts}
+            onAddLog={handleAddJourneyLog}
+          />
+
+          <ManhattanInvestigationsDashboard
+            investigations={store.investigations}
+            onAddInvestigation={handleAddInvestigation}
+          />
+
+          <JournalSection
+            articles={store.articles}
+            onPublishArticle={handlePublishArticle}
+          />
+
+          <EvidenceGraphSection
+            nodes={store.graphNodes}
+            edges={store.graphEdges}
+            mediaArtifacts={store.mediaArtifacts}
+            inquiries={store.inquiries}
+            onAddInquiry={handleAddNodeInquiry}
+          />
+
+          <section
+            id="contract-section"
+            className="py-12 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8"
+          >
+            <div className="lg:col-span-4 space-y-2">
+              <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
+                05. Open, With Context
+              </div>
+              <h2 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
+                The paperwork before we continue
+              </h2>
+            </div>
+
+            <div className="lg:col-span-8 space-y-4 text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl">
+              <p>
+                The archive and the public page are not the same thing. Project records preserve
+                originals, field recordings, photographs, and revision trails. The public
+                broadsheet shows what is intentionally released—with enough context to distinguish
+                what is observed from what remains an open hypothesis.
+              </p>
+              <p>
+                Changing a headline does not erase the earlier draft. Private life stays private.
+                AI helps Juan structure his path to Manhattan and examine institutional friction,
+                while human judgment stays accountable for every claim.
+              </p>
+              <div className="pt-2 font-mono text-xs text-[var(--text-muted)]">
+                APTYMOK (Juan Antonio Marín Liera) · SFI Visual Contract v0.1
+              </div>
+            </div>
+          </section>
+        </main>
+      )}
+
+      <footer className="border-t border-[var(--border-hairline)] py-8 px-4 sm:px-8">
+        <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
+          <span>SFI Manhattan Journal · Independent Research &amp; Chronicle</span>
+          <div className="flex items-center gap-5">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode((m) => (m === 'reader' ? 'console' : 'reader'));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="hover:text-[var(--text-ink)] cursor-pointer"
+            >
+              {viewMode === 'reader' ? 'Open Author Console' : 'Back to Public Site'}
+            </button>
+            <a href="/feed.xml" target="_blank" rel="noreferrer" className="hover:text-[var(--text-ink)]">
+              RSS Feed
+            </a>
+            <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="hover:text-[var(--text-ink)]">
+              Sitemap
+            </a>
+            <a href="/robots.txt" target="_blank" rel="noreferrer" className="hover:text-[var(--text-ink)]">
+              Robots
+            </a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

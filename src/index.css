@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+/* Temporal Cultural Aesthetics — Four Manhattan Light & Archival Eras */
+:root,
+[data-era="day"] {
+  --bg-canvas: #FBF9F5;
+  --bg-surface: #F3EFE6;
+  --bg-elevated: #FFFFFF;
+  --text-ink: #1C1917;
+  --text-secondary: #44403C;
+  --text-muted: #78716C;
+  --border-hairline: rgba(28, 25, 23, 0.12);
+  --border-strong: rgba(28, 25, 23, 0.24);
+  --accent-primary: #8B5E2A;
+  --accent-primary-ink: #FBF9F5;
+  --accent-secondary: #1E3A8A;
+  --accent-friction: #9A3412;
+  --accent-verified: #1F513B;
+  --art-sky-top: #E9E2D4;
+  --art-sky-bottom: #FBF9F5;
+  --art-grid: rgba(28, 25, 23, 0.08);
+  --art-river: #CBD5E1;
+  --art-monolith: #292524;
+  --art-ochre: #B07D3C;
+}
+
+[data-era="dawn"] {
+  --bg-canvas: #F4F2EE;
+  --bg-surface: #EAE6DF;
+  --bg-elevated: #FAF9F6;
+  --text-ink: #1A1C20;
+  --text-secondary: #3E434C;
+  --text-muted: #686E78;
+  --border-hairline: rgba(26, 28, 32, 0.11);
+  --border-strong: rgba(26, 28, 32, 0.22);
+  --accent-primary: #7B5836;
+  --accent-primary-ink: #FAF9F6;
+  --accent-secondary: #2B4C7E;
+  --accent-friction: #9E3B33;
+  --accent-verified: #2E5A44;
+  --art-sky-top: #DCE2E9;
+  --art-sky-bottom: #F4EFE6;
+  --art-grid: rgba(26, 28, 32, 0.07);
+  --art-river: #B9C7D6;
+  --art-monolith: #2C313A;
+  --art-ochre: #A67B51;
+}
+
+[data-era="dusk"] {
+  --bg-canvas: #EFE8DC;
+  --bg-surface: #E5DBC9;
+  --bg-elevated: #F7F2E8;
+  --text-ink: #221B15;
+  --text-secondary: #4B3E33;
+  --text-muted: #766658;
+  --border-hairline: rgba(34, 27, 21, 0.13);
+  --border-strong: rgba(34, 27, 21, 0.25);
+  --accent-primary: #9A4A1D;
+  --accent-primary-ink: #FAF6EE;
+  --accent-secondary: #27496D;
+  --accent-friction: #A33327;
+  --accent-verified: #2B593F;
+  --art-sky-top: #D9B796;
+  --art-sky-bottom: #EFE8DC;
+  --art-grid: rgba(34, 27, 21, 0.08);
+  --art-river: #B2B8BE;
+  --art-monolith: #332920;
+  --art-ochre: #B96B35;
+}
+
+[data-era="night"] {
+  --bg-canvas: #111110;
+  --bg-surface: #191816;
+  --bg-elevated: #1E1D1B;
+  --text-ink: #F2ECE1;
+  --text-secondary: #CEC5B6;
+  --text-muted: #989084;
+  --border-hairline: rgba(242, 236, 225, 0.12);
+  --border-strong: rgba(242, 236, 225, 0.24);
+  --accent-primary: #D4AF70;
+  --accent-primary-ink: #111110;
+  --accent-secondary: #6E9BC9;
+  --accent-friction: #D26B64;
+  --accent-verified: #6AA37E;
+  --art-sky-top: #1D222B;
+  --art-sky-bottom: #111110;
+  --art-grid: rgba(242, 236, 225, 0.07);
+  --art-river: #252E38;
+  --art-monolith: #272521;
+  --art-ochre: #D4AF70;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-ink);
+  font-family: var(--font-sans);
+  transition: background-color 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+    color 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Editorial Drop Cap */
+.editorial-dropcap::first-letter {
+  font-family: var(--font-display);
+  font-size: 3.4rem;
+  line-height: 0.85;
+  float: left;
+  margin-right: 0.65rem;
+  margin-top: 0.25rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+/* Tabular numerals for coordinates, dates, and records */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
