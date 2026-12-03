@@ -28,6 +28,10 @@ const ERA_OPTIONS: Array<{ id: TemporalEra; label: string }> = [
 export default function App() {
   const [store, setStore] = useState<JournalStoreState>(INITIAL_STORE_STATE);
   const [viewMode, setViewMode] = useState<'reader' | 'console'>('reader');
+  const [adminAuthenticated, setAdminAuthenticated] = useState(false);
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminAuthError, setAdminAuthError] = useState('');
+  const [adminAuthLoading, setAdminAuthLoading] = useState(false);
   const [era, setEra] = useState<TemporalEra>(() => detectManhattanEra());
   const [autoEra, setAutoEra] = useState(true);
   const [typographyOverride, setTypographyOverride] =
@@ -56,6 +60,41 @@ export default function App() {
     }, 60_000);
     return () => clearInterval(interval);
   }, [autoEra]);
+
+  useEffect(() => {
+    if (viewMode !== 'console') return;
+    let cancelled = false;
+    fetch('/api/admin/session')
+      .then((res) => (res.ok ? res.json() : { authenticated: false }))
+      .then((data: { authenticated?: boolean }) => { if (!cancelled) setAdminAuthenticated(data.authenticated === true); })
+      .catch(() => { if (!cancelled) setAdminAuthenticated(false); });
+    return () => { cancelled = true; };
+  }, [viewMode]);
+
+  const handleAdminLogin = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setAdminAuthLoading(true);
+    setAdminAuthError('');
+    try {
+      const response = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: adminPassword }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to sign in.');
+      setAdminAuthenticated(true);
+      setAdminPassword('');
+      const stateResponse = await fetch('/api/state');
+      if (stateResponse.ok) setStore(await stateResponse.json() as JournalStoreState);
+    } catch (error) {
+      setAdminAuthError(error instanceof Error ? error.message : 'Unable to sign in.');
+    } finally {
+      setAdminAuthLoading(false);
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    await fetch('/api/admin/logout', { method: 'POST' });
+    setAdminAuthenticated(false);
+    setViewMode('reader');
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -257,11 +296,24 @@ export default function App() {
       </div>
 
       {viewMode === 'console' ? (
-        <AuthorConsole
-          store={store}
-          onExitConsole={() => setViewMode('reader')}
-          onRefreshState={setStore}
-        />
+        adminAuthenticated ? (
+          <AuthorConsole
+            store={store}
+            onExitConsole={handleAdminLogout}
+            onRefreshState={setStore}
+          />
+        ) : (
+          <main className="max-w-md mx-auto px-6 py-24">
+            <form onSubmit={handleAdminLogin} className="border border-[var(--border-hairline)] bg-white p-8 space-y-5">
+              <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">Private access</div>
+              <h1 className="font-display text-3xl text-[var(--text-ink)]">Author Console</h1>
+              <p className="text-sm text-[var(--text-secondary)]">This workspace is private. Sign in with the author password configured for this deployment.</p>
+              <input type="password" autoComplete="current-password" required value={adminPassword} onChange={(event) => setAdminPassword(event.target.value)} placeholder="Author password" className="w-full border border-[var(--border-hairline)] px-3 py-3 text-sm" />
+              {adminAuthError && <p role="alert" className="text-sm text-[var(--accent-friction)]">{adminAuthError}</p>}
+              <button type="submit" disabled={adminAuthLoading || !adminPassword} className="w-full px-4 py-3 text-sm disabled:opacity-50" style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--accent-primary-ink)' }}>{adminAuthLoading ? 'Checking access…' : 'Enter private workspace'}</button>
+            </form>
+          </main>
+        )
       ) : (
         <main className="max-w-[1360px] mx-auto px-4 sm:px-8">
           <ManhattanCulturalPlate
