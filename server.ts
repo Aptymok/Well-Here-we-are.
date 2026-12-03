@@ -216,9 +216,9 @@ ${urls
     const rss = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
-    <title>SFI Manhattan Journal</title>
+    <title>WELL, HERE WE ARE.</title>
     <link>${escapeXml(baseUrl)}</link>
-    <description>Independent editorial journal investigating Manhattan organizational challenges, systemic friction, and Juan's AI-assisted journey to New York City.</description>
+    <description>A personal journal of life, work, experiments, ideas, encounters, and the journey toward new places and possibilities.</description>
     <language>en-us</language>
 ${items}
   </channel>
