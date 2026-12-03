@@ -23,6 +23,10 @@ const PORT = 3000;
 const STORE_PATH = path.resolve(process.cwd(), 'data', 'sfi-store.json');
 const UPLOADS_DIR = path.resolve(process.cwd(), 'data', 'uploads');
 
+const adminLoginAttempts = new Map<string, { count: number; windowStartedAt: number }>();
+const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const ADMIN_LOGIN_MAX_ATTEMPTS = 8;
+
 const ALLOWED_MEDIA_MIMES: Record<string, { ext: string; kind: MediaArtifact['kind'] }> = {
   'image/jpeg': { ext: '.jpg', kind: 'photo' },
   'image/png': { ext: '.png', kind: 'photo' },
@@ -280,13 +284,28 @@ ${items}
       res.status(503).json({ error: 'Author access is not configured on this deployment.' });
       return;
     }
+    const attemptKey = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const attempt = adminLoginAttempts.get(attemptKey);
+    if (attempt && now - attempt.windowStartedAt < ADMIN_LOGIN_WINDOW_MS && attempt.count >= ADMIN_LOGIN_MAX_ATTEMPTS) {
+      res.status(429).json({ error: 'Too many sign-in attempts. Try again in 15 minutes.' });
+      return;
+    }
+    if (!attempt || now - attempt.windowStartedAt >= ADMIN_LOGIN_WINDOW_MS) {
+      adminLoginAttempts.set(attemptKey, { count: 0, windowStartedAt: now });
+    }
+
     const supplied = typeof req.body?.password === 'string' ? req.body.password : '';
     const suppliedBuffer = Buffer.from(supplied);
     const expectedBuffer = Buffer.from(password);
     if (suppliedBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(suppliedBuffer, expectedBuffer)) {
+      const current = adminLoginAttempts.get(attemptKey) || { count: 0, windowStartedAt: now };
+      current.count += 1;
+      adminLoginAttempts.set(attemptKey, current);
       res.status(401).json({ error: 'Password not accepted.' });
       return;
     }
+    adminLoginAttempts.delete(attemptKey);
     const payload = Buffer.from(JSON.stringify({ exp: Date.now() + 8 * 60 * 60 * 1000 })).toString('base64url');
     const signature = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
     const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
