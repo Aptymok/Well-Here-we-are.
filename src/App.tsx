@@ -162,11 +162,11 @@ export default function App() {
             className="hidden md:flex items-center gap-6 text-sm font-medium text-[var(--text-secondary)]"
           >
             <a
-              href="#journey-section"
+              href="#life-section"
               onClick={() => setViewMode('reader')}
               className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
-              The Journey
+              The Life
             </a>
             <a
               href="#investigations-section"
@@ -174,6 +174,13 @@ export default function App() {
               className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               The Work
+            </a>
+            <a
+              href="#experiments-section"
+              onClick={() => setViewMode('reader')}
+              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+            >
+              The Experiments
             </a>
             <a
               href="#journal-section"
@@ -335,6 +342,25 @@ export default function App() {
             onAddInvestigation={handleAddInvestigation}
           />
 
+          <section id="experiments-section" className="py-12 sm:py-16 border-b border-[var(--border-hairline)]">
+            <div className="max-w-3xl space-y-3">
+              <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
+                04. The Experiments
+              </div>
+              <h2 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
+                Ideas are not results. Experiments make the difference.
+              </h2>
+              <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
+                This space is reserved for experiments with a stated question, method, source material,
+                observations, limitations and a recorded return. Nothing appears here until an experiment
+                has actually been conducted and deliberately released.
+              </p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                No public experiment records yet.
+              </p>
+            </div>
+          </section>
+
           <JournalSection
             articles={store.articles}
             onPublishArticle={handlePublishArticle}
@@ -354,7 +380,7 @@ export default function App() {
           >
             <div className="lg:col-span-4 space-y-2">
               <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-                05. Open, With Context
+                06. Open, With Context
               </div>
               <h2 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
                 The paperwork before we continue
@@ -374,7 +400,7 @@ export default function App() {
                 while human judgment stays accountable for every claim.
               </p>
               <div className="pt-2 font-mono text-xs text-[var(--text-muted)]">
-                APTYMOK (Juan Antonio Marín Liera) · SFI Visual About this journal v0.1
+                APTYMOK (Juan Antonio Marín Liera) · WELL, HERE WE ARE. · Editorial Journal
               </div>
             </div>
           </section>
