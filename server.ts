@@ -172,7 +172,7 @@ function readAdminSession(req: express.Request): boolean {
 }
 
 function publicJournalState(store: JournalStoreState): JournalStoreState {
-  const publicNodes = store.graphNodes.filter((node) => node.access === 'PUBLIC');
+  const publicNodes = store.graphNodes.filter((node) => node.access === 'PUBLIC' && !node.archivedAt);
   const publicNodeIds = new Set(publicNodes.map((node) => node.id));
   const publicArticles = store.articles;
   const publicMediaIds = new Set(publicArticles.flatMap((article) => article.attachedMediaIds || []));
@@ -1294,8 +1294,8 @@ Return JSON with:
       return;
     }
 
-    const { label, family, shape, epistemic, validation, project, access, summary, limitation, attachedMediaIds } =
-      req.body as Partial<GraphNode>;
+    const { label, family, shape, epistemic, validation, project, access, summary, limitation, attachedMediaIds, archived } =
+      req.body as Partial<GraphNode> & { archived?: boolean };
 
     if (typeof label === 'string' && label.trim()) node.label = label.trim().slice(0, 80);
     if (family) node.family = family;
@@ -1307,6 +1307,7 @@ Return JSON with:
     if (typeof summary === 'string') node.summary = summary.trim().slice(0, 600);
     if (typeof limitation === 'string') node.limitation = limitation.trim().slice(0, 400);
     if (Array.isArray(attachedMediaIds)) node.attachedMediaIds = attachedMediaIds.slice(0, 12);
+    if (typeof archived === 'boolean') node.archivedAt = archived ? new Date().toISOString() : undefined;
 
     saveStore(store);
     res.json({ node });
@@ -1315,16 +1316,15 @@ Return JSON with:
   app.delete('/api/nodes/:id', (req, res) => {
     const id = String(req.params.id || '');
     const store = ensureStore();
-    const idx = store.graphNodes.findIndex((n) => n.id === id);
-    if (idx === -1) {
+    const node = store.graphNodes.find((item) => item.id === id);
+    if (!node) {
       res.status(404).json({ error: 'Node not found.' });
       return;
     }
-    store.graphNodes.splice(idx, 1);
-    store.graphEdges = store.graphEdges.filter((e) => e.source !== id && e.target !== id);
-    delete store.inquiries[id];
+    node.archivedAt = new Date().toISOString();
+    // Keep the node, its links, inquiries and attached records for later restoration.
     saveStore(store);
-    res.json({ deletedId: id });
+    res.json({ archivedId: id, retainedRecord: true });
   });
 
   app.post('/api/edges', (req, res) => {
