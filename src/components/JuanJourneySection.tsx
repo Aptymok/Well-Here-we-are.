@@ -227,7 +227,7 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
           </svg>
           <div className="flex items-center justify-between font-mono text-[10px] text-[var(--text-muted)] pt-2 border-t border-[var(--border-hairline)] tabular-nums">
             <span>{logs.length} Daily Chronicle Entries</span>
-            <span>Click any trajectory node to inspect AI real-world analysis</span>
+            <span>Editorial route motif · not a record of completed travel</span>
           </div>
         </div>
       </div>
