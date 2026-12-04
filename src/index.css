@@ -9,8 +9,8 @@
 /* Temporal Cultural Aesthetics — Four Manhattan Light & Archival Eras */
 :root,
 [data-era="day"] {
-  --bg-canvas: #FBF9F5;
-  --bg-surface: #F3EFE6;
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F7F5F0;
   --bg-elevated: #FFFFFF;
   --text-ink: #1C1917;
   --text-secondary: #44403C;
@@ -31,9 +31,9 @@
 }
 
 [data-era="dawn"] {
-  --bg-canvas: #F4F2EE;
-  --bg-surface: #EAE6DF;
-  --bg-elevated: #FAF9F6;
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F7F5F0;
+  --bg-elevated: #FFFFFF;
   --text-ink: #1A1C20;
   --text-secondary: #3E434C;
   --text-muted: #686E78;
@@ -53,9 +53,9 @@
 }
 
 [data-era="dusk"] {
-  --bg-canvas: #EFE8DC;
-  --bg-surface: #E5DBC9;
-  --bg-elevated: #F7F2E8;
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F7F5F0;
+  --bg-elevated: #FFFFFF;
   --text-ink: #221B15;
   --text-secondary: #4B3E33;
   --text-muted: #766658;
@@ -76,8 +76,8 @@
 
 [data-era="night"] {
   /* Night changes the editorial accent, never the page into a dark interface. */
-  --bg-canvas: #FBF9F5;
-  --bg-surface: #F3EFE6;
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F7F5F0;
   --bg-elevated: #FFFFFF;
   --text-ink: #1C1917;
   --text-secondary: #44403C;
