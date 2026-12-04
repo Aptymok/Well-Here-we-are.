@@ -109,6 +109,7 @@ export interface MediaArtifact {
   epistemic: EpistemicState;
   linkedNodeIds: string[];
   linkedJourneyIds: string[];
+  archivedAt?: string;
 }
 
 export interface JourneyLogEntry {
