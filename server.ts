@@ -797,17 +797,32 @@ Return ONLY a valid JSON block wrapped in \`\`\`json ... \`\`\` with:
     }
   });
 
-  app.delete('/api/journey/:id', (req, res) => {
+  app.put('/api/journey/:id', (req, res) => {
     const id = String(req.params.id || '');
     const store = ensureStore();
-    const idx = store.journeyLogs.findIndex((j) => j.id === id);
-    if (idx === -1) {
+    const entry = store.journeyLogs.find((item) => item.id === id);
+    if (!entry) {
       res.status(404).json({ error: 'Journey entry not found.' });
       return;
     }
-    store.journeyLogs.splice(idx, 1);
+    if (typeof req.body?.archived === 'boolean') {
+      entry.archivedAt = req.body.archived ? new Date().toISOString() : undefined;
+    }
     saveStore(store);
-    res.json({ deletedId: id });
+    res.json({ entry });
+  });
+
+  app.delete('/api/journey/:id', (req, res) => {
+    const id = String(req.params.id || '');
+    const store = ensureStore();
+    const entry = store.journeyLogs.find((item) => item.id === id);
+    if (!entry) {
+      res.status(404).json({ error: 'Journey entry not found.' });
+      return;
+    }
+    entry.archivedAt = new Date().toISOString();
+    saveStore(store);
+    res.json({ archivedId: id, retainedOriginal: true });
   });
 
   // =========================================================================
