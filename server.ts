@@ -62,6 +62,7 @@ function mediaSignatureMatches(mimeType: string, buffer: Buffer): boolean {
     case 'audio/mp4':
       return buffer.subarray(4, 8).toString('ascii') === 'ftyp';
     case 'video/webm':
+    case 'audio/webm':
       return buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
     case 'audio/mpeg':
     case 'audio/mp3':
@@ -111,8 +112,8 @@ function ensureStore(): JournalStoreState {
       inquiries: parsed.inquiries || INITIAL_STORE_STATE.inquiries,
     };
   } catch {
-    fs.writeFileSync(STORE_PATH, JSON.stringify(INITIAL_STORE_STATE, null, 2), 'utf8');
-    return structuredClone(INITIAL_STORE_STATE);
+    // Never replace an unreadable archive with an empty seed; preserve the original for recovery.
+    throw new Error('The journal archive could not be read. The original file was left untouched.');
   }
 }
 
@@ -121,7 +122,9 @@ function saveStore(state: JournalStoreState): void {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  fs.writeFileSync(STORE_PATH, JSON.stringify(state, null, 2), 'utf8');
+  const temporaryPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
+  fs.writeFileSync(temporaryPath, JSON.stringify(state, null, 2), 'utf8');
+  fs.renameSync(temporaryPath, STORE_PATH);
 }
 
 function getAiClient(): GoogleGenAI {
