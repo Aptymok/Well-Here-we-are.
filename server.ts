@@ -24,8 +24,11 @@ const STORE_PATH = path.resolve(process.cwd(), 'data', 'sfi-store.json');
 const UPLOADS_DIR = path.resolve(process.cwd(), 'data', 'uploads');
 
 const adminLoginAttempts = new Map<string, { count: number; windowStartedAt: number }>();
+const publicInvestigationAttempts = new Map<string, { count: number; windowStartedAt: number }>();
 const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const ADMIN_LOGIN_MAX_ATTEMPTS = 8;
+const PUBLIC_INVESTIGATION_WINDOW_MS = 10 * 60 * 1000;
+const PUBLIC_INVESTIGATION_MAX_ATTEMPTS = 3;
 
 const ALLOWED_MEDIA_MIMES: Record<string, { ext: string; kind: MediaArtifact['kind'] }> = {
   'image/jpeg': { ext: '.jpg', kind: 'photo' },
@@ -364,7 +367,26 @@ ${items}
       const isPublic = artifact && store.articles.some((article) => (article.attachedMediaIds || []).includes(artifact.id));
       if (isPublic) return next();
     }
-    if (req.path === '/investigate' && req.method === 'POST' && req.body?.saveToDossier === false) return next();
+    if (req.path === '/investigate' && req.method === 'POST' && req.body?.saveToDossier === false) {
+      const attemptKey = req.ip || req.socket.remoteAddress || 'unknown';
+      const now = Date.now();
+      const attempt = publicInvestigationAttempts.get(attemptKey);
+      if (attempt && now - attempt.windowStartedAt < PUBLIC_INVESTIGATION_WINDOW_MS && attempt.count >= PUBLIC_INVESTIGATION_MAX_ATTEMPTS) {
+        res.status(429).json({ error: 'Public investigation limit reached. Try again in 10 minutes.' });
+        return;
+      }
+      if (!attempt || now - attempt.windowStartedAt >= PUBLIC_INVESTIGATION_WINDOW_MS) {
+        publicInvestigationAttempts.set(attemptKey, { count: 1, windowStartedAt: now });
+      } else {
+        attempt.count += 1;
+      }
+      if (publicInvestigationAttempts.size > 10000) {
+        for (const [key, value] of publicInvestigationAttempts) {
+          if (now - value.windowStartedAt >= PUBLIC_INVESTIGATION_WINDOW_MS) publicInvestigationAttempts.delete(key);
+        }
+      }
+      return next();
+    }
     if (!process.env.SFI_ADMIN_PASSWORD || !process.env.SFI_ADMIN_SESSION_SECRET) {
       res.status(503).json({ error: 'Author access is not configured. Administrative operations are disabled.' });
       return;
