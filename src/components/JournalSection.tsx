@@ -188,7 +188,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
         <div className="space-y-2 max-w-2xl">
           <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-            01. Independent Editorial Broadsheet
+            04. Independent Editorial Broadsheet
           </div>
           <h2 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
             Public dispatches built to be found and read
