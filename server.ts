@@ -20,7 +20,7 @@ import type {
   ValidationState,
 } from './src/types.ts';
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
 const STORE_PATH = path.resolve(process.cwd(), 'data', 'sfi-store.json');
 const UPLOADS_DIR = path.resolve(process.cwd(), 'data', 'uploads');
 
@@ -457,7 +457,7 @@ ${items}
       const rawTitle = decodeURIComponent(String(req.headers['x-media-title'] || 'Field Artifact'));
       const rawCaption = decodeURIComponent(String(req.headers['x-media-caption'] || ''));
       const rawLocation = decodeURIComponent(
-        String(req.headers['x-media-location'] || 'Manhattan Island')
+        String(req.headers['x-media-location'] || 'Not specified')
       );
       const rawKind = String(req.headers['x-media-kind'] || spec.kind);
       const rawNodeIds = String(req.headers['x-linked-nodes'] || '')
@@ -1137,7 +1137,7 @@ Return JSON with:
           ? keywords.slice(0, 8)
           : ['Manhattan', 'SFI Journal', 'Systemic Friction'],
       epistemic: 'DECLARED',
-      manhattanDistrict: (manhattanDistrict || 'Manhattan Island').trim().slice(0, 90),
+      manhattanDistrict: (manhattanDistrict || 'Not specified').trim().slice(0, 90),
       excerpt: (excerpt || paragraphs[0] || '').slice(0, 240),
       pullQuote: (pullQuote || `“${paragraphs[0]?.slice(0, 120) || title}”`).trim(),
       bodyParagraphs: paragraphs.length > 0 ? paragraphs : [bodyText.trim()],
