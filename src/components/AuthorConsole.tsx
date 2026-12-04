@@ -511,6 +511,44 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     }
   };
 
+  const handlePublishJourney = async (entry: JourneyLogEntry) => {
+    const excerpt = window.prompt(
+      'Write the exact excerpt that may appear in the public Life section. Private notes and AI analysis will remain hidden.',
+      entry.publicExcerpt || entry.rawNote.slice(0, 1200)
+    );
+    if (excerpt === null) return;
+    if (!excerpt.trim()) {
+      setErrorMsg('A public excerpt is required.');
+      return;
+    }
+    clearAlerts();
+    const res = await fetch(`/api/journey/${encodeURIComponent(entry.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ publicExcerpt: excerpt.trim(), published: true }),
+    });
+    if (res.ok) {
+      await reloadServerState();
+      setStatusMsg('The approved excerpt is public. Private notes, AI analysis, sources and location remain private.');
+    } else {
+      const data = await res.json();
+      setErrorMsg(data.error || 'Unable to publish the life excerpt.');
+    }
+  };
+
+  const handleUnpublishJourney = async (id: string) => {
+    clearAlerts();
+    const res = await fetch(`/api/journey/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ published: false }),
+    });
+    if (res.ok) {
+      await reloadServerState();
+      setStatusMsg('Life excerpt unpublished. The original private entry and approved excerpt remain in the archive.');
+    }
+  };
+
   const handleRestoreJourney = async (id: string) => {
     clearAlerts();
     const res = await fetch(`/api/journey/${encodeURIComponent(id)}`, {
@@ -1469,7 +1507,13 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
                     {entry.systemicTheme}
                   </div>
                   <p className="text-xs text-[var(--text-secondary)]">{entry.rawNote}</p>
+                  {entry.publishedAt && <p className="font-mono text-[9px] uppercase text-[var(--accent-verified)]">Public excerpt · {new Date(entry.publishedAt).toLocaleString()}</p>}
                 </div>
+                {!entry.archivedAt && (entry.publishedAt ? (
+                  <button type="button" onClick={() => handleUnpublishJourney(entry.id)} className="px-2 py-1 border border-[var(--border-hairline)] text-[10px] text-[var(--text-secondary)]">Unpublish</button>
+                ) : (
+                  <button type="button" onClick={() => handlePublishJourney(entry)} className="px-2 py-1 border border-[var(--border-hairline)] text-[10px] text-[var(--accent-verified)]">Publish excerpt</button>
+                ))}
                 {entry.archivedAt ? (
                   <button type="button" onClick={() => handleRestoreJourney(entry.id)} className="px-2 py-1 border border-[var(--border-hairline)] text-[10px] text-[var(--text-secondary)]">Restore</button>
                 ) : (
