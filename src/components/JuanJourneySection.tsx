@@ -446,8 +446,7 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
           <div className="lg:col-span-8 p-6 sm:p-8 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-[var(--border-hairline)]">
               <div className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                {activeLog.id} · {activeLog.timestamp} · {activeLog.epistemic} ·{' '}
-                {activeLog.energyMood || 'exploratory'}
+                {activeLog.timestamp} · {activeLog.epistemic}
               </div>
               <div className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--accent-secondary)]">
                 <MapPin className="w-3.5 h-3.5" />
@@ -457,7 +456,7 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
 
             <div className="space-y-2">
               <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
-                {activeLog.phase} · {activeLog.encounteredOrg || 'Manhattan Network'}
+                {activeLog.phase}
               </div>
               <h3 className="font-display text-2xl sm:text-3xl text-[var(--text-ink)] font-medium">
                 {activeLog.systemicTheme}
@@ -467,7 +466,8 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
               </p>
             </div>
 
-            {/* Real-World Manhattan Signals + AI Navigation Insight */}
+            {/* Optional public supporting context; private AI analysis is never exposed here */}
+            {(activeLog.manhattanRealWorldSignals?.length || activeLog.aiInsight) ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-2">
                 <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-secondary)]">
@@ -492,8 +492,10 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
                 </p>
               </div>
             </div>
+            ) : null}
 
             {/* Actionable Next Moves & Grounded Sources */}
+            {(activeLog.actionableNextMoves?.length || activeLog.nextStep || activeLog.groundedSources?.length) ? (
             <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-3">
               <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
                 Actionable Next Moves
@@ -524,6 +526,7 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
                 </div>
               )}
             </div>
+            ) : null}
 
             {/* Attached Field Media (Photos, Videos, Talks) */}
             {attachedMedia.length > 0 && (
