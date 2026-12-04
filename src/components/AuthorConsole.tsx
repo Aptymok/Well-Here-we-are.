@@ -239,6 +239,23 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     }
   };
 
+  const handleRestoreRevision = async (articleId: string, revisionId: string) => {
+    clearAlerts();
+    try {
+      const res = await fetch(`/api/articles/${encodeURIComponent(articleId)}/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revisionId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Unable to restore this revision.');
+      await reloadServerState();
+      setStatusMsg('Previous article version restored. The version it replaced was retained in the history.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to restore this revision.');
+    }
+  };
+
   const handleDeleteArticle = async (id: string) => {
     clearAlerts();
     const res = await fetch(`/api/articles/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -1416,6 +1433,13 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
               <h3 className="font-display text-xl text-[var(--text-ink)]">{revision.snapshot.title}</h3>
               <p className="text-sm text-[var(--text-secondary)]">{revision.snapshot.subtitle}</p>
               <p className="text-xs text-[var(--text-muted)]">{revision.snapshot.bodyParagraphs.join(' ').slice(0, 500)}</p>
+              <button
+                type="button"
+                onClick={() => handleRestoreRevision(revision.articleId, revision.id)}
+                className="px-3 py-2 border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-ink)]"
+              >
+                Restore this version
+              </button>
             </article>
           ))}
         </section>
