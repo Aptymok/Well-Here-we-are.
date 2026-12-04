@@ -355,9 +355,24 @@ export default function App() {
                 observations, limitations and a recorded return. Nothing appears here until an experiment
                 has actually been conducted and deliberately released.
               </p>
-              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                No public experiment records yet.
-              </p>
+              {store.graphNodes.filter((node) => node.family === 'Experiment' && node.access === 'PUBLIC').length === 0 ? (
+                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                  No public experiment records yet.
+                </p>
+              ) : (
+                <div className="pt-4 border-t border-[var(--border-hairline)] space-y-5">
+                  {store.graphNodes.filter((node) => node.family === 'Experiment' && node.access === 'PUBLIC').map((node) => (
+                    <article key={node.id} className="max-w-3xl space-y-2">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                        {node.project} · {node.epistemic} · {node.validation}
+                      </div>
+                      <h3 className="font-display text-2xl text-[var(--text-ink)]">{node.label}</h3>
+                      <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{node.summary}</p>
+                      <p className="text-xs text-[var(--text-muted)]">Limitation: {node.limitation}</p>
+                    </article>
+                  ))}
+                </div>
+              )}
             </div>
           </section>
 
