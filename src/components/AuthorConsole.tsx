@@ -91,7 +91,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   const [artSubtitle, setArtSubtitle] = useState('');
   const [artCategory, setArtCategory] =
     useState<ArticleDispatch['category']>('Founder Chronicles');
-  const [artDistrict, setArtDistrict] = useState('Midtown Manhattan');
+  const [artDistrict, setArtDistrict] = useState('');
   const [artBody, setArtBody] = useState('');
   const [artLinkedNodes, setArtLinkedNodes] = useState<string[]>([]);
   const [artMediaIds, setArtMediaIds] = useState<string[]>([]);
@@ -108,7 +108,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   const [mediaKind, setMediaKind] = useState<MediaArtifact['kind']>('photo');
   const [mediaTitle, setMediaTitle] = useState('');
   const [mediaCaption, setMediaCaption] = useState('');
-  const [mediaLocation, setMediaLocation] = useState('Manhattan, NY');
+  const [mediaLocation, setMediaLocation] = useState('');
   const [mediaLinkedNodes, setMediaLinkedNodes] = useState<string[]>([]);
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -121,7 +121,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   const [nodeEpistemic, setNodeEpistemic] = useState<EpistemicState>('DECLARED');
   const [nodeValidation, setNodeValidation] = useState<ValidationState>('UNREVIEWED');
   const [nodeProject, setNodeProject] = useState('MANHATTAN CHRONICLE');
-  const [nodeAccess, setNodeAccess] = useState<AccessLayer>('PUBLIC');
+  const [nodeAccess, setNodeAccess] = useState<AccessLayer>('RESTRICTED');
   const [nodeSummary, setNodeSummary] = useState('');
   const [nodeLimitation, setNodeLimitation] = useState('');
 
@@ -134,8 +134,8 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
 
   // Journey Quick Logger in Console
   const [jDate, setJDate] = useState(new Date().toISOString().slice(0, 10));
-  const [jLocation, setJLocation] = useState('Midtown Manhattan');
-  const [jOrg, setJOrg] = useState('MTA / NYPL');
+  const [jLocation, setJLocation] = useState('');
+  const [jOrg, setJOrg] = useState('');
   const [jNote, setJNote] = useState('');
   const [jMediaIds, setJMediaIds] = useState<string[]>([]);
   const [jNodeIds, setJNodeIds] = useState<string[]>([]);
@@ -172,7 +172,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     setEditingArticleId(null);
     setArtTitle('');
     setArtSubtitle('');
-    setArtDistrict('Midtown Manhattan');
+    setArtDistrict('');
     setArtBody('');
     setArtLinkedNodes([]);
     setArtMediaIds([]);
