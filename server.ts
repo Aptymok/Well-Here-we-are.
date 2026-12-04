@@ -8,6 +8,7 @@ import { INITIAL_STORE_STATE } from './src/data/sfiSeedData.ts';
 import type {
   AccessLayer,
   ArticleDispatch,
+  ArticleRevision,
   EpistemicState,
   GraphEdge,
   GraphNode,
@@ -93,6 +94,7 @@ function ensureStore(): JournalStoreState {
     const parsed = JSON.parse(raw) as Partial<JournalStoreState>;
     return {
       articles: Array.isArray(parsed.articles) ? parsed.articles : INITIAL_STORE_STATE.articles,
+      articleRevisions: Array.isArray(parsed.articleRevisions) ? parsed.articleRevisions : [],
       journeyLogs: Array.isArray(parsed.journeyLogs)
         ? parsed.journeyLogs
         : INITIAL_STORE_STATE.journeyLogs,
@@ -178,6 +180,7 @@ function publicJournalState(store: JournalStoreState): JournalStoreState {
   const publicMediaSet = new Set(publicMedia.map((artifact) => artifact.id));
   return {
     articles: publicArticles,
+    articleRevisions: [],
     journeyLogs: [],
     // Investigations remain private until an explicit publication workflow exists.
     investigations: [],
@@ -1131,6 +1134,7 @@ Return JSON with:
       res.status(404).json({ error: 'Article not found.' });
       return;
     }
+    store.articleRevisions.unshift({ id: `REV-${crypto.randomUUID()}`, articleId: article.id, savedAt: new Date().toISOString(), action: 'UPDATED', snapshot: structuredClone(article) });
 
     const { title, subtitle, category, manhattanDistrict, bodyText, linkedNodeIds, attachedMediaIds } =
       req.body as {
@@ -1176,9 +1180,10 @@ Return JSON with:
       res.status(404).json({ error: 'Article not found.' });
       return;
     }
-    store.articles.splice(idx, 1);
+    const [article] = store.articles.splice(idx, 1);
+    store.articleRevisions.unshift({ id: `REV-${crypto.randomUUID()}`, articleId: article.id, savedAt: new Date().toISOString(), action: 'UNPUBLISHED', snapshot: structuredClone(article) });
     saveStore(store);
-    res.json({ deletedId: id });
+    res.json({ unpublishedId: id, retainedRevision: true });
   });
 
   // =========================================================================
