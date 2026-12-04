@@ -176,7 +176,7 @@ function publicJournalState(store: JournalStoreState): JournalStoreState {
   const publicNodeIds = new Set(publicNodes.map((node) => node.id));
   const publicArticles = store.articles;
   const publicMediaIds = new Set(publicArticles.flatMap((article) => article.attachedMediaIds || []));
-  const publicMedia = store.mediaArtifacts.filter((artifact) => publicMediaIds.has(artifact.id));
+  const publicMedia = store.mediaArtifacts.filter((artifact) => !artifact.archivedAt && publicMediaIds.has(artifact.id));
   const publicMediaSet = new Set(publicMedia.map((artifact) => artifact.id));
   return {
     articles: publicArticles,
@@ -524,10 +524,11 @@ ${items}
 
   app.put('/api/media/:id', (req, res) => {
     const mediaId = String(req.params.id || '');
-    const { title, caption, linkedNodeIds } = req.body as {
+    const { title, caption, linkedNodeIds, archived } = req.body as {
       title?: string;
       caption?: string;
       linkedNodeIds?: string[];
+      archived?: boolean;
     };
 
     const store = ensureStore();
@@ -542,6 +543,14 @@ ${items}
     }
     if (typeof caption === 'string') {
       artifact.caption = caption.trim().slice(0, 400);
+    }
+    if (typeof archived === 'boolean') {
+      artifact.archivedAt = archived ? new Date().toISOString() : undefined;
+      if (archived) {
+        for (const article of store.articles) {
+          article.attachedMediaIds = (article.attachedMediaIds || []).filter((id) => id !== mediaId);
+        }
+      }
     }
     if (Array.isArray(linkedNodeIds)) {
       artifact.linkedNodeIds = linkedNodeIds.slice(0, 20);
@@ -568,26 +577,17 @@ ${items}
       res.status(404).json({ error: 'Media artifact not found.' });
       return;
     }
-    const [removed] = store.mediaArtifacts.splice(idx, 1);
-
-    // Clean references on graph nodes
+    const artifact = store.mediaArtifacts[idx];
+    artifact.archivedAt = new Date().toISOString();
+    for (const article of store.articles) {
+      article.attachedMediaIds = (article.attachedMediaIds || []).filter((id) => id !== mediaId);
+    }
     for (const node of store.graphNodes) {
-      if (node.attachedMediaIds) {
-        node.attachedMediaIds = node.attachedMediaIds.filter((id) => id !== mediaId);
-      }
+      if (node.attachedMediaIds) node.attachedMediaIds = node.attachedMediaIds.filter((id) => id !== mediaId);
     }
-
-    // Remove file from disk safely
-    if (removed.url.startsWith('/api/media/file/')) {
-      const filename = path.basename(removed.url);
-      const target = path.resolve(UPLOADS_DIR, filename);
-      if (target.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(target)) {
-        fs.unlinkSync(target);
-      }
-    }
-
+    // Keep the original file and metadata; archival only removes it from public publication.
     saveStore(store);
-    res.json({ deletedId: mediaId });
+    res.json({ archivedId: mediaId, retainedOriginal: true });
   });
 
   // =========================================================================
