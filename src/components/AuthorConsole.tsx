@@ -452,7 +452,20 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     });
     if (res.ok) {
       await reloadServerState();
-      setStatusMsg('Link removed.');
+      setStatusMsg('Relationship archived and retained.');
+    }
+  };
+
+  const handleRestoreEdge = async (edge: GraphEdge) => {
+    clearAlerts();
+    const res = await fetch('/api/edges', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: edge.source, target: edge.target, type: edge.type, archived: false }),
+    });
+    if (res.ok) {
+      await reloadServerState();
+      setStatusMsg('Relationship restored.');
     }
   };
 
@@ -1302,7 +1315,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
 
             <div className="space-y-2.5">
               <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                Typed Relationship Links ({store.graphEdges.length})
+                Typed Relationship Links · Active {store.graphEdges.filter((edge) => !edge.archivedAt).length} / Archived {store.graphEdges.filter((edge) => edge.archivedAt).length}
               </div>
               <div className="space-y-2">
                 {store.graphEdges.map((edge, idx) => (
@@ -1315,13 +1328,17 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
                       <span className="text-[var(--accent-primary)]">── {edge.type} →</span>{' '}
                       <span className="text-[var(--text-ink)]">{edge.target}</span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteEdge(edge)}
-                      className="text-[11px] text-[var(--accent-friction)] hover:underline cursor-pointer shrink-0"
-                    >
-                      Remove
-                    </button>
+                    {edge.archivedAt ? (
+                      <button type="button" onClick={() => handleRestoreEdge(edge)} className="text-[11px] text-[var(--text-secondary)] hover:underline cursor-pointer shrink-0">Restore</button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteEdge(edge)}
+                        className="text-[11px] text-[var(--accent-friction)] hover:underline cursor-pointer shrink-0"
+                      >
+                        Archive
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
