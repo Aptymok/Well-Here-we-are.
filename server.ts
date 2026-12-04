@@ -1187,6 +1187,27 @@ Return JSON with:
     res.json({ article });
   });
 
+  app.post('/api/articles/:id/restore', (req, res) => {
+    const articleId = String(req.params.id || '');
+    const revisionId = typeof req.body?.revisionId === 'string' ? req.body.revisionId : '';
+    const store = ensureStore();
+    const revision = store.articleRevisions.find((item) => item.id === revisionId && item.articleId === articleId);
+    if (!revision) {
+      res.status(404).json({ error: 'Article revision not found.' });
+      return;
+    }
+    const currentIndex = store.articles.findIndex((item) => item.id === articleId);
+    if (currentIndex >= 0) {
+      const current = store.articles[currentIndex];
+      store.articleRevisions.unshift({ id: `REV-${crypto.randomUUID()}`, articleId, savedAt: new Date().toISOString(), action: 'UPDATED', snapshot: structuredClone(current) });
+      store.articles[currentIndex] = structuredClone(revision.snapshot);
+    } else {
+      store.articles.unshift(structuredClone(revision.snapshot));
+    }
+    saveStore(store);
+    res.json({ article: revision.snapshot, restoredRevisionId: revisionId });
+  });
+
   app.delete('/api/articles/:id', (req, res) => {
     const id = String(req.params.id || '');
     const store = ensureStore();
