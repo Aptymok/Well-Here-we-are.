@@ -259,7 +259,7 @@ async function createServer() {
     const store = ensureStore();
     const baseUrl = getBaseUrl(req);
     const urls = [
-      { loc: `${baseUrl}/`, lastmod: '2026-12-03', priority: '1.0' },
+      { loc: `${baseUrl}/`, priority: '1.0' },
       ...store.articles.map((art) => ({
         loc: `${baseUrl}/?article=${encodeURIComponent(art.slug)}`,
         lastmod: art.publishedAt,
@@ -615,10 +615,10 @@ ${items}
         typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
           ? date
           : new Date().toISOString().slice(0, 10);
-      const safePhase = (phase || 'Phase IV · Live Manhattan Fieldwork').slice(0, 80);
-      const safeLocation = (location || 'Manhattan Island, NY').slice(0, 100);
-      const safeBorough = (boroughZone || 'Midtown / Manhattan Corridor').slice(0, 80);
-      const safeOrg = (encounteredOrg || 'Manhattan Civic & Institutional Network').slice(0, 120);
+      const safePhase = (phase || 'Unassigned').slice(0, 80);
+      const safeLocation = (location || 'Not specified').slice(0, 100);
+      const safeBorough = (boroughZone || 'Not specified').slice(0, 80);
+      const safeOrg = (encounteredOrg || 'Not specified').slice(0, 120);
       const allowedEnergy: JourneyLogEntry['energyMood'][] = [
         'reflective',
         'pressured',
@@ -1114,7 +1114,7 @@ Return JSON with:
       marginNotes: [
         {
           ref: 'Field Log',
-          text: `Published to SFI Manhattan Journal on ${new Date().toISOString().slice(0, 10)}.`,
+          text: `Published to WELL, HERE WE ARE. on ${new Date().toISOString().slice(0, 10)}.`,
         },
       ],
       linkedNodeIds: Array.isArray(linkedNodeIds) ? linkedNodeIds.slice(0, 12) : [],
@@ -1219,7 +1219,7 @@ Return JSON with:
       validation: validation || 'UNREVIEWED',
       section: 'EVIDENCE WALL',
       project: (project || 'MANHATTAN CHRONICLE').slice(0, 40),
-      access: (access as AccessLayer) || 'PUBLIC',
+      access: (access as AccessLayer) || 'RESTRICTED',
       eventTime: new Date().toISOString().slice(0, 10),
       createdTime: new Date().toISOString().slice(0, 10),
       x: 160 + ((count * 137) % 620),
