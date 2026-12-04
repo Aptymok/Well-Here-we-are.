@@ -103,7 +103,7 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
 
   return (
     <section
-      id="journey-section"
+      id="life-section"
       className="py-12 sm:py-16 border-b border-[var(--border-hairline)]"
     >
       {/* Header + Evolving Trajectory Artwork */}
@@ -139,7 +139,7 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
           )}
         </div>
 
-        {/* Sculptural Trajectory Form Study (evolves with each logged entry) */}
+        {/* Editorial route motif; not a record of completed travel */}
         <div className="lg:col-span-6 p-4 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]">
           <svg
             viewBox="0 0 640 170"
