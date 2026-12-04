@@ -308,7 +308,20 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     const res = await fetch(`/api/media/${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (res.ok) {
       await reloadServerState();
-      setStatusMsg('Evidence artifact deleted.');
+      setStatusMsg('Original artifact archived and retained.');
+    }
+  };
+
+  const handleRestoreMedia = async (id: string) => {
+    clearAlerts();
+    const res = await fetch(`/api/media/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ archived: false }),
+    });
+    if (res.ok) {
+      await reloadServerState();
+      setStatusMsg('Original artifact restored to the active media vault. It is not automatically republished.');
     }
   };
 
@@ -922,20 +935,25 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
                         <div className="font-display text-lg text-[var(--text-ink)] font-medium mt-0.5">
                           {med.title}
                         </div>
+                        {med.archivedAt && <div className="font-mono text-[9px] uppercase tracking-wider text-[var(--accent-friction)]">Archived · {new Date(med.archivedAt).toLocaleString()}</div>}
                         {med.caption && (
                           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                             {med.caption}
                           </p>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteMedia(med.id)}
-                        aria-label={`Delete ${med.title}`}
-                        className="p-1.5 rounded border border-[var(--border-hairline)] text-[var(--accent-friction)] cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {med.archivedAt ? (
+                        <button type="button" onClick={() => handleRestoreMedia(med.id)} className="px-2 py-1 border border-[var(--border-hairline)] text-[10px] text-[var(--text-secondary)]">Restore</button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMedia(med.id)}
+                          aria-label={`Archive ${med.title}`}
+                          className="p-1.5 rounded border border-[var(--border-hairline)] text-[var(--accent-friction)] cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
 
                     <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1">
@@ -1348,7 +1366,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
                   Attach Uploaded Media
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {store.mediaArtifacts.map((m) => {
+                  {store.mediaArtifacts.filter((m) => !m.archivedAt).map((m) => {
                     const checked = jMediaIds.includes(m.id);
                     return (
                       <label
