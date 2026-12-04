@@ -46,7 +46,7 @@ export const ManhattanInvestigationsDashboard: React.FC<
           district: districtInput,
           useSearchGrounding,
           deepThinking,
-          saveToDossier: true,
+          saveToDossier: false,
         }),
       });
       const data = await res.json();
@@ -81,8 +81,7 @@ export const ManhattanInvestigationsDashboard: React.FC<
             Where SFI adds value across Manhattan’s institutions
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-            Inspect active dossiers or launch a real-time Gemini investigation—optionally grounded
-            in Google Search—to separate verified bottlenecks from unexamined assumptions.
+            Run a temporary, source-grounded inquiry. Public inquiries are not saved to the private dossier; only the author can preserve an investigation.
           </p>
         </div>
       </div>
