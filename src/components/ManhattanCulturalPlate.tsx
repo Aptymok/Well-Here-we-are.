@@ -12,7 +12,7 @@ export const ManhattanCulturalPlate: React.FC<ManhattanCulturalPlateProps> = () 
     <div className="mx-auto max-w-[1180px] px-5 sm:px-10 pt-16 sm:pt-24 pb-12 sm:pb-16">
       <div className="max-w-3xl mx-auto text-center">
         <div className="font-mono text-[10px] sm:text-xs uppercase tracking-[0.2em] text-[#8a7959]">
-          A personal field journal · 03 December 2026
+          A personal field journal
         </div>
         <h1 className="mt-6 font-display text-[#22211f] font-normal leading-[0.94] tracking-[-0.045em]"
           style={{ fontSize: 'clamp(3.4rem, 8vw, 7.5rem)', textWrap: 'balance' }}>
