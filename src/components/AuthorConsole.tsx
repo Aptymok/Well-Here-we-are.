@@ -28,7 +28,7 @@ interface AuthorConsoleProps {
   onRefreshState: (next: JournalStoreState) => void;
 }
 
-type ConsoleTab = 'dispatches' | 'media' | 'nodes' | 'journey';
+type ConsoleTab = 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
 
 const CATEGORIES: ArticleDispatch['category'][] = [
   'Founder Chronicles',
@@ -492,6 +492,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
           { id: 'media', label: `Photos, Videos & Talks (${store.mediaArtifacts.length})` },
           { id: 'nodes', label: `Nodes & Links (${store.graphNodes.length})` },
           { id: 'journey', label: `Daily Journey Log (${store.journeyLogs.length})` },
+          { id: 'revisions', label: `Revision History (${store.articleRevisions.length})` },
         ].map((item) => {
           const active = tab === item.id;
           return (
@@ -1397,6 +1398,27 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
             ))}
           </div>
         </div>
+      )}
+      {tab === 'revisions' && (
+        <section className="space-y-4">
+          <div>
+            <h2 className="font-display text-2xl text-[var(--text-ink)]">Editorial Revision History</h2>
+            <p className="text-sm text-[var(--text-secondary)]">Before an article is edited or unpublished, its previous complete version is retained here. These snapshots are private and are not exposed to public readers.</p>
+          </div>
+          {store.articleRevisions.length === 0 ? (
+            <p className="border border-[var(--border-hairline)] p-5 text-sm text-[var(--text-muted)]">No revisions have been recorded yet.</p>
+          ) : store.articleRevisions.map((revision) => (
+            <article key={revision.id} className="border border-[var(--border-hairline)] p-5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] uppercase text-[var(--text-muted)]">
+                <span>{revision.action} · {revision.articleId}</span>
+                <time dateTime={revision.savedAt}>{new Date(revision.savedAt).toLocaleString()}</time>
+              </div>
+              <h3 className="font-display text-xl text-[var(--text-ink)]">{revision.snapshot.title}</h3>
+              <p className="text-sm text-[var(--text-secondary)]">{revision.snapshot.subtitle}</p>
+              <p className="text-xs text-[var(--text-muted)]">{revision.snapshot.bodyParagraphs.join(' ').slice(0, 500)}</p>
+            </article>
+          ))}
+        </section>
       )}
     </main>
   );
