@@ -135,6 +135,8 @@ export interface JourneyLogEntry {
   linkedNodeIds: string[];
   culturalFormMood: 'origin' | 'transit' | 'threshold' | 'immersion';
   archivedAt?: string;
+  publicExcerpt?: string;
+  publishedAt?: string;
 }
 
 export interface OrganizationInvestigation {
