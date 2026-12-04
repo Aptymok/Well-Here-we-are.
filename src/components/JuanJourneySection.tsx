@@ -106,6 +106,12 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
       id="life-section"
       className="py-12 sm:py-16 border-b border-[var(--border-hairline)]"
     >
+      {!logs.length && (
+        <p className="mb-8 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+          No public life entries have been released yet.
+        </p>
+      )}
+
       {/* Header + Evolving Trajectory Artwork */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center mb-10">
         <div className="lg:col-span-6 space-y-3">
