@@ -273,7 +273,7 @@ ${urls
   .map(
     (u) => `  <url>
     <loc>${escapeXml(u.loc)}</loc>
-    <lastmod>${escapeXml(u.lastmod)}</lastmod>
+    ${'lastmod' in u ? `<lastmod>${escapeXml(u.lastmod)}</lastmod>` : ''}
     <priority>${u.priority}</priority>
   </url>`
   )
