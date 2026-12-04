@@ -58,8 +58,6 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
   const [accessLayer] = useState<AccessLayer>('PUBLIC');
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [inquiryInput, setInquiryInput] = useState('');
-  const [submittingInquiry, setSubmittingInquiry] = useState(false);
-  const [inquiryError, setInquiryError] = useState<string | null>(null);
 
   const visibleNodes = useMemo(() => {
     return nodes.filter((n) => {
@@ -148,26 +146,16 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
     return map;
   }, [layout, visibleNodes, activeNode]);
 
-  const handleInquirySubmit = async (e: React.FormEvent) => {
+  const handleInquirySubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeNode || !inquiryInput.trim()) return;
-    setInquiryError(null);
-    setSubmittingInquiry(true);
-    try {
-      const res = await fetch(`/api/nodes/${encodeURIComponent(activeNode.id)}/inquiries`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: inquiryInput.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not append inquiry.');
-      onAddInquiry(activeNode.id, data.inquiry);
-      setInquiryInput('');
-    } catch (err) {
-      setInquiryError(err instanceof Error ? err.message : 'Unable to save note.');
-    } finally {
-      setSubmittingInquiry(false);
-    }
+    const inquiry: NodeInquiry = {
+      id: `INQ-SESSION-${Date.now()}`,
+      text: inquiryInput.trim().slice(0, 220),
+      createdAt: new Date().toLocaleString(),
+    };
+    onAddInquiry(activeNode.id, inquiry);
+    setInquiryInput('');
   };
 
   const incoming = activeNode
@@ -577,11 +565,8 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
 
             <div className="pt-3 border-t border-[var(--border-hairline)] space-y-2">
               <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
-                Public Inquiry Note
+                Session Note · Not Saved to the Archive
               </div>
-              {inquiryError && (
-                <div className="text-[11px] text-[var(--accent-friction)]">{inquiryError}</div>
-              )}
               <form onSubmit={handleInquirySubmit} className="space-y-2">
                 <input
                   type="text"
@@ -594,21 +579,21 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
                 />
                 <button
                   type="submit"
-                  disabled={submittingInquiry || !activeNode}
+                  disabled={!activeNode}
                   className="w-full py-2 rounded-lg text-xs font-medium transition cursor-pointer disabled:opacity-50"
                   style={{
                     backgroundColor: 'var(--accent-primary)',
                     color: 'var(--accent-primary-ink)',
                   }}
                 >
-                  {submittingInquiry ? 'Saving...' : 'Append Trace Note'}
+                  Add Session Note
                 </button>
               </form>
 
               <div className="space-y-1.5 max-h-28 overflow-y-auto">
                 {activeInquiries.length === 0 ? (
                   <div className="font-mono text-[10px] text-[var(--text-muted)]">
-                    No public inquiries recorded yet.
+                    No notes in this session yet.
                   </div>
                 ) : (
                   activeInquiries.map((inq) => (
