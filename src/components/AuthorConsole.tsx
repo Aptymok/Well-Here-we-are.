@@ -481,7 +481,20 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     const res = await fetch(`/api/journey/${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (res.ok) {
       await reloadServerState();
-      setStatusMsg('Journey entry removed.');
+      setStatusMsg('Private life entry archived and retained.');
+    }
+  };
+
+  const handleRestoreJourney = async (id: string) => {
+    clearAlerts();
+    const res = await fetch(`/api/journey/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ archived: false }),
+    });
+    if (res.ok) {
+      await reloadServerState();
+      setStatusMsg('Private life entry restored to the active journal.');
     }
   };
 
@@ -1416,19 +1429,24 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
                   <div className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
                     {entry.date || entry.timestamp} · {entry.location} · {entry.epistemic}
                   </div>
+                  {entry.archivedAt && <div className="font-mono text-[9px] uppercase text-[var(--accent-friction)]">Archived · {new Date(entry.archivedAt).toLocaleString()}</div>}
                   <div className="font-display text-lg text-[var(--text-ink)] font-medium">
                     {entry.systemicTheme}
                   </div>
                   <p className="text-xs text-[var(--text-secondary)]">{entry.rawNote}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteJourney(entry.id)}
-                  aria-label={`Delete journey entry ${entry.id}`}
-                  className="p-1.5 rounded border border-[var(--border-hairline)] text-[var(--accent-friction)] cursor-pointer shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {entry.archivedAt ? (
+                  <button type="button" onClick={() => handleRestoreJourney(entry.id)} className="px-2 py-1 border border-[var(--border-hairline)] text-[10px] text-[var(--text-secondary)]">Restore</button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteJourney(entry.id)}
+                    aria-label={`Archive journey entry ${entry.id}`}
+                    className="p-1.5 rounded border border-[var(--border-hairline)] text-[var(--accent-friction)] cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             ))}
           </div>
