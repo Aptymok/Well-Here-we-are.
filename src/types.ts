@@ -191,6 +191,7 @@ export interface GraphEdge {
   verified: boolean;
   style: 'solid' | 'dashed' | 'dotted';
   note: string;
+  archivedAt?: string;
 }
 
 export interface NodeInquiry {
