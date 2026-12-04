@@ -395,12 +395,25 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     }
   };
 
+  const handleRestoreNode = async (id: string) => {
+    clearAlerts();
+    const res = await fetch(`/api/nodes/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ archived: false }),
+    });
+    if (res.ok) {
+      await reloadServerState();
+      setStatusMsg(`Node ${id} restored with its existing links and inquiries.`);
+    }
+  };
+
   const handleDeleteNode = async (id: string) => {
     clearAlerts();
     const res = await fetch(`/api/nodes/${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (res.ok) {
       await reloadServerState();
-      setStatusMsg(`Node ${id} and its attached links deleted.`);
+      setStatusMsg(`Node ${id} archived. Its links and inquiries remain available for restoration.`);
     }
   };
 
@@ -1256,6 +1269,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
                       <div className="font-display text-lg text-[var(--text-ink)] font-medium mt-1">
                         {n.label}
                       </div>
+                      {n.archivedAt && <div className="font-mono text-[9px] uppercase text-[var(--accent-friction)]">Archived · {new Date(n.archivedAt).toLocaleString()}</div>}
                       <p className="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">
                         {n.summary}
                       </p>
@@ -1268,14 +1282,18 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
                       >
                         Edit
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteNode(n.id)}
-                        aria-label={`Delete node ${n.label}`}
-                        className="p-1.5 rounded border border-[var(--border-hairline)] text-[var(--accent-friction)] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {n.archivedAt ? (
+                        <button type="button" onClick={() => handleRestoreNode(n.id)} className="px-2.5 py-1 border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">Restore</button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteNode(n.id)}
+                          aria-label={`Archive node ${n.label}`}
+                          className="p-1.5 rounded border border-[var(--border-hairline)] text-[var(--accent-friction)] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
