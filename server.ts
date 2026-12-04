@@ -202,13 +202,23 @@ function publicJournalState(store: JournalStoreState): JournalStoreState {
   const publicMediaIds = new Set(publicArticles.flatMap((article) => article.attachedMediaIds || []));
   const publicMedia = store.mediaArtifacts.filter((artifact) => !artifact.archivedAt && publicMediaIds.has(artifact.id));
   const publicMediaSet = new Set(publicMedia.map((artifact) => artifact.id));
+  const sanitizedPublicArticles = publicArticles.map((article) => ({
+    ...article,
+    linkedNodeIds: (article.linkedNodeIds || []).filter((id) => publicNodeIds.has(id)),
+    attachedMediaIds: (article.attachedMediaIds || []).filter((id) => publicMediaSet.has(id)),
+  }));
+  const sanitizedPublicMedia = publicMedia.map((artifact) => ({
+    ...artifact,
+    linkedNodeIds: (artifact.linkedNodeIds || []).filter((id) => publicNodeIds.has(id)),
+    linkedJourneyIds: [],
+  }));
   return {
-    articles: publicArticles,
+    articles: sanitizedPublicArticles,
     articleRevisions: [],
     journeyLogs: publicJourneyLogs,
     // Investigations remain private until an explicit publication workflow exists.
     investigations: [],
-    mediaArtifacts: publicMedia,
+    mediaArtifacts: sanitizedPublicMedia,
     graphNodes: publicNodes.map((node) => ({
       ...node,
       attachedMediaIds: (node.attachedMediaIds || []).filter((id) => publicMediaSet.has(id)),
