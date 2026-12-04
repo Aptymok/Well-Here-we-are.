@@ -55,7 +55,7 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
   const [layout, setLayout] = useState<SpatialLayout>('WALL');
   const [reconMode, setReconMode] = useState<ReconstructionMode>('ALL');
   const [epistemicFilter, setEpistemicFilter] = useState<'ALL' | EpistemicState>('ALL');
-  const [accessLayer, setAccessLayer] = useState<AccessLayer>('PUBLIC');
+  const [accessLayer] = useState<AccessLayer>('PUBLIC');
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [inquiryInput, setInquiryInput] = useState('');
   const [submittingInquiry, setSubmittingInquiry] = useState(false);
@@ -67,13 +67,13 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
       if (epistemicFilter !== 'ALL' && n.epistemic !== epistemicFilter) return false;
       if (
         reconMode === 'IDEA_TO_PRODUCT' &&
-        !['N-FN01', 'N-JUAN', 'N-MIHM', 'N-MTA', 'N-DOB'].includes(n.id)
+        !['Founder Note', 'Experiment', 'Project', 'Method', 'Publication'].includes(n.family)
       ) {
         return false;
       }
       if (
         reconMode === 'CLAIM_RECON' &&
-        !['N-MIHM', 'N-MTA', 'N-CASE14', 'N-GAP'].includes(n.id)
+        !(n.validation === 'CONTRADICTED' || n.epistemic === 'UNKNOWN' || n.family === 'Contradiction' || n.family === 'Missing Evidence')
       ) {
         return false;
       }
@@ -186,7 +186,7 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2 max-w-2xl">
           <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-            04. Interactive Evidence Wall &amp; Temporal Reconstruction
+            05. Interactive Evidence Wall &amp; Temporal Reconstruction
           </div>
           <h2 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
             Relationships, provenance, and explicit knowledge gaps
@@ -194,34 +194,7 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-          <div
-            className="flex items-center p-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)]"
-            role="group"
-            aria-label="Access layer selector"
-          >
-            <button
-              type="button"
-              onClick={() => setAccessLayer('PUBLIC')}
-              className={`px-2.5 py-1 rounded text-[11px] transition cursor-pointer ${
-                accessLayer === 'PUBLIC'
-                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)] font-medium'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
-              }`}
-            >
-              Public (N3)
-            </button>
-            <button
-              type="button"
-              onClick={() => setAccessLayer('RESTRICTED')}
-              className={`px-2.5 py-1 rounded text-[11px] transition cursor-pointer ${
-                accessLayer === 'RESTRICTED'
-                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)] font-medium'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
-              }`}
-            >
-              Project (N2)
-            </button>
-          </div>
+
 
           <select
             value={layout}
