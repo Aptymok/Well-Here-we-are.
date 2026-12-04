@@ -36,11 +36,15 @@ GitHub Actions runs both checks on pushes to `main`.
 ## Publication and privacy model
 
 - Public articles are published deliberately through the private Author Console.
-- Journey notes, investigations, graph nodes marked restricted, and unattached media remain private.
+- Journey notes remain private unless the author writes and approves a separate public excerpt; AI analysis, sources, and location stay private.
+- Investigations are private when saved to the dossier; public inquiries are temporary.
+- Graph nodes marked restricted and unattached media remain private.
 - Public AI inquiries are temporary and are not written to the private dossier.
 - New evidence graph nodes default to restricted access.
 - Previous article versions are retained before edits and unpublishing; authors can restore a retained version from the console.
+- Journey entries, evidence nodes, relationships and uploaded media can be archived and restored; original media files are not deleted by the archive action.
 - Uploaded media is checked against its declared file signature before acceptance.
+- If the local journal archive is unreadable, the server refuses to overwrite it with empty starter data; state writes use an atomic file replacement.
 
 ## Storage boundary
 
