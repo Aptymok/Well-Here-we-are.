@@ -74,7 +74,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
   // Dynamically update document title, meta description & Schema.org BlogPosting JSON-LD
   useEffect(() => {
     if (!activeArticle) return;
-    document.title = `${activeArticle.seoTitle} | SFI Manhattan`;
+    document.title = `${activeArticle.seoTitle} | WELL, HERE WE ARE.`;
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc) {
       metaDesc.setAttribute('content', activeArticle.seoDescription);
