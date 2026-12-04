@@ -181,6 +181,7 @@ export interface GraphNode {
   summary: string;
   limitation: string;
   attachedMediaIds?: string[];
+  archivedAt?: string;
 }
 
 export interface GraphEdge {
