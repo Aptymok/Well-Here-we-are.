@@ -77,6 +77,7 @@ export const HERO_EVIDENCE_ITEMS: HeroEvidenceItem[] = [
 
 export const INITIAL_STORE_STATE: JournalStoreState = {
   articles: [],
+  articleRevisions: [],
   journeyLogs: [],
   investigations: [],
   mediaArtifacts: [],
