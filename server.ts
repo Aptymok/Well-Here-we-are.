@@ -178,13 +178,34 @@ function publicJournalState(store: JournalStoreState): JournalStoreState {
   const publicNodes = store.graphNodes.filter((node) => node.access === 'PUBLIC' && !node.archivedAt);
   const publicNodeIds = new Set(publicNodes.map((node) => node.id));
   const publicArticles = store.articles;
+  const publicJourneyLogs = store.journeyLogs
+    .filter((entry) => !entry.archivedAt && Boolean(entry.publishedAt) && Boolean(entry.publicExcerpt?.trim()))
+    .map((entry) => ({
+      ...entry,
+      phase: 'Public Life Note',
+      location: 'Location not disclosed',
+      boroughZone: 'Not disclosed',
+      coordinatesLabel: '',
+      encounteredOrg: '',
+      energyMood: 'exploratory' as const,
+      rawNote: entry.publicExcerpt || '',
+      systemicTheme: 'A life in motion',
+      manhattanRealWorldSignals: [],
+      aiInsight: '',
+      actionableNextMoves: [],
+      nextStep: '',
+      manhattanConnection: '',
+      groundedSources: [],
+      attachedMediaIds: [],
+      linkedNodeIds: [],
+    }));
   const publicMediaIds = new Set(publicArticles.flatMap((article) => article.attachedMediaIds || []));
   const publicMedia = store.mediaArtifacts.filter((artifact) => !artifact.archivedAt && publicMediaIds.has(artifact.id));
   const publicMediaSet = new Set(publicMedia.map((artifact) => artifact.id));
   return {
     articles: publicArticles,
     articleRevisions: [],
-    journeyLogs: [],
+    journeyLogs: publicJourneyLogs,
     // Investigations remain private until an explicit publication workflow exists.
     investigations: [],
     mediaArtifacts: publicMedia,
@@ -810,6 +831,18 @@ Return ONLY a valid JSON block wrapped in \`\`\`json ... \`\`\` with:
     }
     if (typeof req.body?.archived === 'boolean') {
       entry.archivedAt = req.body.archived ? new Date().toISOString() : undefined;
+    }
+    if (typeof req.body?.publicExcerpt === 'string') {
+      entry.publicExcerpt = req.body.publicExcerpt.trim().slice(0, 1200);
+    }
+    if (req.body?.published === true) {
+      if (!entry.publicExcerpt?.trim()) {
+        res.status(400).json({ error: 'A public excerpt is required before publishing a life entry.' });
+        return;
+      }
+      entry.publishedAt = new Date().toISOString();
+    } else if (req.body?.published === false) {
+      entry.publishedAt = undefined;
     }
     saveStore(store);
     res.json({ entry });
