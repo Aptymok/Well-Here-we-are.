@@ -28,6 +28,7 @@ const ERA_OPTIONS: Array<{ id: TemporalEra; label: string }> = [
 export default function App() {
   const [store, setStore] = useState<JournalStoreState>(INITIAL_STORE_STATE);
   const [viewMode, setViewMode] = useState<'reader' | 'console'>('reader');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
   const [adminPassword, setAdminPassword] = useState('');
   const [adminAuthError, setAdminAuthError] = useState('');
@@ -207,6 +208,15 @@ export default function App() {
 
           <button
             type="button"
+            className="md:hidden px-3 py-2 border border-[var(--border-hairline)] text-xs"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-journal-navigation"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+          >
+            {mobileMenuOpen ? 'Close Menu' : 'Menu'}
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setViewMode((m) => (m === 'reader' ? 'console' : 'reader'));
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -221,6 +231,23 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {mobileMenuOpen && viewMode === 'reader' && (
+        <nav id="mobile-journal-navigation" aria-label="Mobile navigation" className="md:hidden border-b border-[var(--border-hairline)] bg-white px-5 py-4 grid grid-cols-2 gap-3 text-sm">
+          {[
+            ['The Life', '#life-section'],
+            ['The Work', '#investigations-section'],
+            ['The Experiments', '#experiments-section'],
+            ['The Thoughts', '#journal-section'],
+            ['The Wall', '#evidence-graph-section'],
+            ['About this journal', '#contract-section'],
+          ].map(([label, href]) => (
+            <a key={href} href={href} onClick={() => setMobileMenuOpen(false)} className="py-2 text-[var(--text-secondary)] hover:text-[var(--text-ink)]">
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
 
       {viewMode === 'console' && (
         <>
