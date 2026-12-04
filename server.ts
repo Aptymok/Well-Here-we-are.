@@ -192,7 +192,7 @@ function publicJournalState(store: JournalStoreState): JournalStoreState {
       ...node,
       attachedMediaIds: (node.attachedMediaIds || []).filter((id) => publicMediaSet.has(id)),
     })),
-    graphEdges: store.graphEdges.filter((edge) => publicNodeIds.has(edge.source) && publicNodeIds.has(edge.target)),
+    graphEdges: store.graphEdges.filter((edge) => !edge.archivedAt && publicNodeIds.has(edge.source) && publicNodeIds.has(edge.target)),
     inquiries: {},
   };
 }
@@ -1358,14 +1358,30 @@ Return JSON with:
     res.status(201).json({ edge });
   });
 
+  app.put('/api/edges', (req, res) => {
+    const { source, target, type, archived } = req.body as { source?: string; target?: string; type?: string; archived?: boolean };
+    const store = ensureStore();
+    const edge = store.graphEdges.find((item) => item.source === source && item.target === target && item.type === type);
+    if (!edge) {
+      res.status(404).json({ error: 'Relationship not found.' });
+      return;
+    }
+    if (typeof archived === 'boolean') edge.archivedAt = archived ? new Date().toISOString() : undefined;
+    saveStore(store);
+    res.json({ edge });
+  });
+
   app.delete('/api/edges', (req, res) => {
     const { source, target, type } = req.body as { source?: string; target?: string; type?: string };
     const store = ensureStore();
-    store.graphEdges = store.graphEdges.filter(
-      (e) => !(e.source === source && e.target === target && (!type || e.type === type))
-    );
+    const edge = store.graphEdges.find((item) => item.source === source && item.target === target && (!type || item.type === type));
+    if (!edge) {
+      res.status(404).json({ error: 'Relationship not found.' });
+      return;
+    }
+    edge.archivedAt = new Date().toISOString();
     saveStore(store);
-    res.json({ ok: true });
+    res.json({ archived: true, retainedRelationship: true });
   });
 
   app.post('/api/nodes/:id/inquiries', (req, res) => {
