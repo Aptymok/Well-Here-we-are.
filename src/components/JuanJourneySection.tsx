@@ -7,6 +7,7 @@ interface JuanJourneySectionProps {
   mediaArtifacts: MediaArtifact[];
   onAddLog: (entry: JourneyLogEntry) => void;
   showQuickComposer?: boolean;
+  allowContribution?: boolean;
 }
 
 const PHASES = [
@@ -44,6 +45,7 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
   mediaArtifacts,
   onAddLog,
   showQuickComposer = false,
+  allowContribution = false,
 }) => {
   const [composerOpen, setComposerOpen] = useState(showQuickComposer);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -108,19 +110,19 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center mb-10">
         <div className="lg:col-span-6 space-y-3">
           <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-            01. Juan’s Living Journey &amp; Daily Life Register
+            01. The Life · Public Field Notes
           </div>
           <h2
             className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium leading-tight"
             style={{ textWrap: 'balance' }}
           >
-            Getting to Manhattan while registering a life in motion
+            A life in motion, recorded with intention
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed max-w-2xl">
-            Juan Antonio Marín Liera (APTYMOK) logs daily experiences between Aguascalientes and
-            Manhattan. An AI companion analyzes each entry against real-world data on New York’s
-            organizational challenges to guide practical next moves.
+            Experiences, encounters, places and transitions belong here. Private working notes remain in the
+            author’s archive; only entries deliberately prepared for publication appear in this public record.
           </p>
+          {allowContribution && (
           <div className="pt-1">
             <button
               type="button"
@@ -134,6 +136,7 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
               {composerOpen ? 'Hide Daily Entry Form' : 'Log Today’s Journey Entry'}
             </button>
           </div>
+          )}
         </div>
 
         {/* Sculptural Trajectory Form Study (evolves with each logged entry) */}
@@ -230,7 +233,7 @@ export const JuanJourneySection: React.FC<JuanJourneySectionProps> = ({
       </div>
 
       {/* Collapsible Daily Entry Form */}
-      {composerOpen && (
+      {allowContribution && composerOpen && (
         <form
           onSubmit={handleSubmit}
           className="mb-10 p-6 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] space-y-4"
