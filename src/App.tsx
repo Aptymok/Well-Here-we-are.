@@ -372,7 +372,7 @@ export default function App() {
           <section id="experiments-section" className="py-12 sm:py-16 border-b border-[var(--border-hairline)]">
             <div className="max-w-3xl space-y-3">
               <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-                04. The Experiments
+                03. The Experiments
               </div>
               <h2 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
                 Ideas are not results. Experiments make the difference.
