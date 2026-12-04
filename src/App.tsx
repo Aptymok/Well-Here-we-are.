@@ -215,85 +215,88 @@ export default function App() {
         </div>
       </header>
 
-      {/* Living Cultural Atmosphere Bar (shifts palette, typography mood & layout pattern) */}
-      <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="text-[var(--text-secondary)]">
-            {viewMode === 'reader'
-              ? 'Public Reader View · What every visitor discovers from search and social links'
-              : 'Juan’s Studio Console · Write dispatches, upload photos/videos/talks, and edit graph nodes'}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="flex flex-wrap items-center gap-1"
-              role="group"
-              aria-label="Cultural light phase"
-            >
-              {ERA_OPTIONS.map((opt) => {
-                const active = era === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setAutoEra(false);
-                      setEra(opt.id);
-                    }}
-                    className={`px-2.5 py-1 rounded text-[11px] transition cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'bg-[var(--bg-elevated)] text-[var(--text-ink)] border border-[var(--accent-primary)] font-medium'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+      {viewMode === 'console' && (
+        {/* Living Cultural Atmosphere Bar (shifts palette, typography mood & layout pattern) */}
+        <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="text-[var(--text-secondary)]">
+              {viewMode === 'reader'
+                ? 'Public Reader View · What every visitor discovers from search and social links'
+                : 'Juan’s Studio Console · Write dispatches, upload photos/videos/talks, and edit graph nodes'}
             </div>
 
-            <select
-              aria-label="Layout cadence"
-              value={generativeTheme.layoutPattern}
-              onChange={(e) => setLayoutOverride(e.target.value as LayoutPatternMood)}
-              className="px-2 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-ink)]"
-            >
-              <option value="asymmetric">Cadence: Monograph</option>
-              <option value="broadsheet">Cadence: Broadsheet</option>
-              <option value="gallery">Cadence: Gallery</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="flex flex-wrap items-center gap-1"
+                role="group"
+                aria-label="Cultural light phase"
+              >
+                {ERA_OPTIONS.map((opt) => {
+                  const active = era === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setAutoEra(false);
+                        setEra(opt.id);
+                      }}
+                      className={`px-2.5 py-1 rounded text-[11px] transition cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--bg-elevated)] text-[var(--text-ink)] border border-[var(--accent-primary)] font-medium'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <select
-              aria-label="Typography mood"
-              value={generativeTheme.typographyMood}
-              onChange={(e) => setTypographyOverride(e.target.value as TypographyStyleMood)}
-              className="px-2 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-ink)]"
-            >
-              <option value="monograph">Type: Upright Serif</option>
-              <option value="gazette">Type: Gazette</option>
-              <option value="salon">Type: Italic Salon</option>
-              <option value="notebook">Type: Notebook</option>
-            </select>
+              <select
+                aria-label="Layout cadence"
+                value={generativeTheme.layoutPattern}
+                onChange={(e) => setLayoutOverride(e.target.value as LayoutPatternMood)}
+                className="px-2 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-ink)]"
+              >
+                <option value="asymmetric">Cadence: Monograph</option>
+                <option value="broadsheet">Cadence: Broadsheet</option>
+                <option value="gallery">Cadence: Gallery</option>
+              </select>
 
-            <button
-              type="button"
-              onClick={() => {
-                setAutoEra(true);
-                setTypographyOverride(null);
-                setLayoutOverride(null);
-                setEra(detectManhattanEra());
-              }}
-              className={`px-2 py-1 rounded font-mono text-[10px] transition cursor-pointer whitespace-nowrap ${
-                autoEra && !typographyOverride && !layoutOverride
-                  ? 'text-[var(--accent-verified)] underline underline-offset-4'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
-              }`}
-            >
-              Auto NYC Rhythm
-            </button>
+              <select
+                aria-label="Typography mood"
+                value={generativeTheme.typographyMood}
+                onChange={(e) => setTypographyOverride(e.target.value as TypographyStyleMood)}
+                className="px-2 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-ink)]"
+              >
+                <option value="monograph">Type: Upright Serif</option>
+                <option value="gazette">Type: Gazette</option>
+                <option value="salon">Type: Italic Salon</option>
+                <option value="notebook">Type: Notebook</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAutoEra(true);
+                  setTypographyOverride(null);
+                  setLayoutOverride(null);
+                  setEra(detectManhattanEra());
+                }}
+                className={`px-2 py-1 rounded font-mono text-[10px] transition cursor-pointer whitespace-nowrap ${
+                  autoEra && !typographyOverride && !layoutOverride
+                    ? 'text-[var(--accent-verified)] underline underline-offset-4'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
+                }`}
+              >
+                Auto NYC Rhythm
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+
+      )}
 
       {viewMode === 'console' ? (
         adminAuthenticated ? (
