@@ -245,6 +245,14 @@ function parseJsonSafely<T>(raw: string | undefined): T | null {
 
 async function createServer() {
   const app = express();
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
   app.use(express.json({ limit: '2mb' }));
 
   // =========================================================================
@@ -317,7 +325,7 @@ ${items}
   app.post('/api/admin/login', (req, res) => {
     const password = process.env.SFI_ADMIN_PASSWORD;
     const secret = process.env.SFI_ADMIN_SESSION_SECRET;
-    if (!password || !secret) {
+    if (!password || password.length < 12 || !secret || secret.length < 32) {
       res.status(503).json({ error: 'Author access is not configured on this deployment.' });
       return;
     }
@@ -330,6 +338,11 @@ ${items}
     }
     if (!attempt || now - attempt.windowStartedAt >= ADMIN_LOGIN_WINDOW_MS) {
       adminLoginAttempts.set(attemptKey, { count: 0, windowStartedAt: now });
+    }
+    if (adminLoginAttempts.size > 10000) {
+      for (const [key, value] of adminLoginAttempts) {
+        if (now - value.windowStartedAt >= ADMIN_LOGIN_WINDOW_MS) adminLoginAttempts.delete(key);
+      }
     }
 
     const supplied = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -354,12 +367,14 @@ ${items}
     res.json({ authenticated: readAdminSession(req) });
   });
 
-  app.post('/api/admin/logout', (_req, res) => {
-    res.setHeader('Set-Cookie', 'sfi_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0; Secure');
+  app.post('/api/admin/logout', (req, res) => {
+    const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.setHeader('Set-Cookie', `sfi_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`);
     res.json({ authenticated: false });
   });
 
   app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
     if (req.path === '/admin/login' || req.path === '/admin/session' || req.path === '/admin/logout') return next();
     if (req.method === 'GET' && req.path === '/state') return next();
     if (req.method === 'GET' && req.path.startsWith('/media/file/')) {
@@ -390,7 +405,7 @@ ${items}
       }
       return next();
     }
-    if (!process.env.SFI_ADMIN_PASSWORD || !process.env.SFI_ADMIN_SESSION_SECRET) {
+    if (!process.env.SFI_ADMIN_PASSWORD || process.env.SFI_ADMIN_PASSWORD.length < 12 || !process.env.SFI_ADMIN_SESSION_SECRET || process.env.SFI_ADMIN_SESSION_SECRET.length < 32) {
       res.status(503).json({ error: 'Author access is not configured. Administrative operations are disabled.' });
       return;
     }
