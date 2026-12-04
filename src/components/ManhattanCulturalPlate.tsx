@@ -63,8 +63,8 @@ export const ManhattanCulturalPlate: React.FC<ManhattanCulturalPlateProps> = () 
               {Array.from({length:5},(_,i)=><line key={i} x1="150" y1={450+i*25} x2="1470" y2={450+i*25}/>)}
             </g>
             <path d="M0 650 C300 620 480 700 770 660 S1260 635 1600 680" fill="none" stroke="#aab4b0" strokeWidth="2" opacity=".7"/>
-            <text x="58" y="78" fill="#6f685e" fontFamily="monospace" fontSize="15" letterSpacing="4">FIELD NOTE 001 · A CITY IN VIEW</text>
-            <text x="1540" y="710" textAnchor="end" fill="#6f685e" fontFamily="monospace" fontSize="13" letterSpacing="2">40° 43′ N · 73° 59′ W</text>
+            <text x="58" y="78" fill="#6f685e" fontFamily="monospace" fontSize="15" letterSpacing="4">AN EDITORIAL STUDY OF PLACE</text>
+            <text x="1540" y="710" textAnchor="end" fill="#6f685e" fontFamily="monospace" fontSize="13" letterSpacing="2">A CITY AMONG MANY</text>
           </svg>
         </div>
         <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[9px] sm:text-[10px] uppercase tracking-[0.13em] text-[#8a8378]">
