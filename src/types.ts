@@ -196,8 +196,17 @@ export interface NodeInquiry {
   createdAt: string;
 }
 
+export interface ArticleRevision {
+  id: string;
+  articleId: string;
+  savedAt: string;
+  action: 'UPDATED' | 'UNPUBLISHED';
+  snapshot: ArticleDispatch;
+}
+
 export interface JournalStoreState {
   articles: ArticleDispatch[];
+  articleRevisions: ArticleRevision[];
   journeyLogs: JourneyLogEntry[];
   investigations: OrganizationInvestigation[];
   mediaArtifacts: MediaArtifact[];
