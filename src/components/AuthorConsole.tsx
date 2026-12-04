@@ -261,7 +261,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     const res = await fetch(`/api/articles/${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (res.ok) {
       await reloadServerState();
-      setStatusMsg('Dispatch removed from public broadsheet.');
+      setStatusMsg('Dispatch unpublished. Its complete previous version remains in Revision History.');
     }
   };
 
