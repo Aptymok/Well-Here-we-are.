@@ -5,6 +5,7 @@ import type { ArticleDispatch } from '../types';
 interface JournalSectionProps {
   articles: ArticleDispatch[];
   onPublishArticle: (article: ArticleDispatch) => void;
+  allowAuthoring?: boolean;
 }
 
 const CATEGORIES: Array<'All' | ArticleDispatch['category']> = [
@@ -19,6 +20,7 @@ const CATEGORIES: Array<'All' | ArticleDispatch['category']> = [
 export const JournalSection: React.FC<JournalSectionProps> = ({
   articles,
   onPublishArticle,
+  allowAuthoring = false,
 }) => {
   const [selectedCategory, setSelectedCategory] =
     useState<'All' | ArticleDispatch['category']>('All');
@@ -214,7 +216,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
           >
             XML Sitemap
           </a>
-          <button
+          {allowAuthoring && <button
             type="button"
             onClick={() => setShowStudio((v) => !v)}
             className="px-4 py-2 rounded-lg font-medium text-xs transition whitespace-nowrap cursor-pointer"
@@ -224,12 +226,12 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
             }}
           >
             {showStudio ? 'Close Editorial Studio' : 'Write & Optimize Dispatch'}
-          </button>
+          </button>}
         </div>
       </div>
 
       {/* Collapsible Writer & SEO Studio */}
-      {showStudio && (
+      {allowAuthoring && showStudio && (
         <form
           onSubmit={handlePublish}
           className="mb-10 p-6 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] space-y-5"
