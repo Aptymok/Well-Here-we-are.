@@ -1,0 +1,132 @@
+name: SFI Journal Bridge
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'server.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sfi-journal-bridge
+  cancel-in-progress: false
+
+jobs:
+  repository-progress:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Register repository progress in SFI
+        env:
+          SFI_JOURNAL_BRIDGE_TOKEN: ${{ secrets.SFI_JOURNAL_BRIDGE_TOKEN }}
+          SFI_BASE_URL: ${{ vars.SFI_BASE_URL }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          BRANCH_NAME: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SFI_JOURNAL_BRIDGE_TOKEN:-}" ]; then
+            echo "::warning::SFI_JOURNAL_BRIDGE_TOKEN is not configured; repository progress was not sent."
+            exit 0
+          fi
+          BASE_URL="${SFI_BASE_URL:-https://www.systemfriction.org}"
+          BASE_URL="${BASE_URL%/}"
+          if [ "$BASE_URL" = "https://systemfriction.org" ]; then BASE_URL="https://www.systemfriction.org"; fi
+          mkdir -p .sfi-journal-bridge
+          git diff --name-only "$BEFORE_SHA" "$AFTER_SHA" > .sfi-journal-bridge/changed-paths.txt
+          node - <<'NODE'
+          const fs = require('fs');
+          const crypto = require('crypto');
+          const paths = fs.readFileSync('.sfi-journal-bridge/changed-paths.txt','utf8').split(/\r?\n/).filter(Boolean);
+          const sha = process.env.AFTER_SHA;
+          const record = { commitSha: sha, branch: process.env.BRANCH_NAME, changedPaths: paths };
+          const body = { commandId: `well-here-we-are:commit:${sha}`, eventType: 'repository_commit', record };
+          fs.writeFileSync('.sfi-journal-bridge/command.json', JSON.stringify(body));
+          NODE
+          curl --silent --show-error --fail-with-body \
+            --request POST "$BASE_URL/api/external/v1/journal" \
+            --header "Authorization: Bearer $SFI_JOURNAL_BRIDGE_TOKEN" \
+            --header 'Content-Type: application/json' \
+            --data-binary @.sfi-journal-bridge/command.json \
+            --output .sfi-journal-bridge/response.json
+          cat .sfi-journal-bridge/response.json
+
+  public-publications:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Import currently public journal articles
+        env:
+          SFI_JOURNAL_BRIDGE_TOKEN: ${{ secrets.SFI_JOURNAL_BRIDGE_TOKEN }}
+          SFI_BASE_URL: ${{ vars.SFI_BASE_URL }}
+          JOURNAL_BASE_URL: ${{ vars.WELL_HERE_WE_ARE_BASE_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SFI_JOURNAL_BRIDGE_TOKEN:-}" ] || [ -z "${JOURNAL_BASE_URL:-}" ]; then
+            echo "::warning::Bridge token or journal base URL is not configured; publication import was skipped."
+            exit 0
+          fi
+          BASE_URL="${SFI_BASE_URL:-https://www.systemfriction.org}"
+          BASE_URL="${BASE_URL%/}"
+          JOURNAL_BASE_URL="${JOURNAL_BASE_URL%/}"
+          if [ "$BASE_URL" = "https://systemfriction.org" ]; then BASE_URL="https://www.systemfriction.org"; fi
+          curl --silent --show-error --fail-with-body "$JOURNAL_BASE_URL/api/state" -o /tmp/journal-state.json
+          node - <<'NODE'
+          const fs = require('fs');
+          const crypto = require('crypto');
+          const { spawnSync } = require('child_process');
+          const state = JSON.parse(fs.readFileSync('/tmp/journal-state.json','utf8'));
+          const articles = Array.isArray(state.articles) ? state.articles : [];
+          const base = process.env.SFI_BASE_URL || 'https://www.systemfriction.org';
+          const journal = (process.env.JOURNAL_BASE_URL || '').replace(/\/$/, '');
+          const token = process.env.SFI_JOURNAL_BRIDGE_TOKEN;
+          let sent = 0;
+          for (const article of articles) {
+            if (!article || !article.id || !article.slug || !article.title || !article.publishedAt || !Array.isArray(article.bodyParagraphs)) continue;
+            const bodyText = article.bodyParagraphs.join('\n\n').slice(0, 12000);
+            const record = {
+              articleId: String(article.id),
+              title: String(article.title),
+              slug: String(article.slug),
+              publishedAt: String(article.publishedAt),
+              excerpt: String(article.excerpt || article.bodyParagraphs[0] || '').slice(0, 1200),
+              category: String(article.category || ''),
+              articleUrl: `${journal}/?article=${encodeURIComponent(article.slug)}`,
+              bodyText
+            };
+            const fingerprint = crypto.createHash('sha256').update(JSON.stringify(record)).digest('hex');
+            const payload = {
+              commandId: `well-here-we-are:publication:${article.id}:${fingerprint}`,
+              eventType: 'publication',
+              record
+            };
+            const response = spawnSync('curl', [
+              '--silent','--show-error','--fail-with-body','--request','POST',
+              `${base.replace(/\/$/,'')}/api/external/v1/journal`,
+              '--header',`Authorization: Bearer ${token}`,
+              '--header','Content-Type: application/json',
+              '--data-binary',JSON.stringify(payload)
+            ], { encoding: 'utf8' });
+            if (response.status !== 0) {
+              process.stderr.write(response.stderr || response.stdout || 'SFI publication import failed\n');
+              process.exit(response.status || 1);
+            }
+            sent += 1;
+          }
+          process.stdout.write(JSON.stringify({publicArticlesDiscovered: articles.length, publicationRecordsSent: sent})+'\n');
+          NODE
