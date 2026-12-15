@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
+import postgres from 'postgres';
 
 export class WriteConflict extends Error { constructor(){super('Otro cambio se guardó primero. Actualiza antes de volver a intentar.');} }
 const hash=(s:string|Buffer)=>crypto.createHash('sha256').update(s).digest('hex');
@@ -12,7 +12,7 @@ function atomic(file:string,data:string|Buffer){fs.mkdirSync(path.dirname(file),
 type Snapshot<T>={value:T; revision:string|null};
 export class Archive {
   readonly remote:boolean;
-  private sql: NeonQueryFunction<false,false>|null;
+  private sql: ReturnType<typeof postgres>|null;
   private configured:boolean;
   private versions=new WeakMap<object,{key:string;revision:string|null}>();
   readonly dir:string;
@@ -20,7 +20,7 @@ export class Archive {
     this.dir=dir;
     this.remote=Boolean(url);
     this.configured=Boolean(url)||!process.env.VERCEL;
-    this.sql=url?neon(url):null;
+    this.sql=url?postgres(url,{ssl:'require',prepare:false,max:1,idle_timeout:20,connect_timeout:10}):null;
   }
   private ready(){if(!this.configured)throw Error('Persistent production storage is not configured.');}
   async health(){this.ready();if(this.sql)await this.sql`select (select count(*) from wha_archive where false),(select count(*) from wha_asset where false),(select count(*) from wha_login_limit where false)`;return this.remote?'database': 'local-volume';}
