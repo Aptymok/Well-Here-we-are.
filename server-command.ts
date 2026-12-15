@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
+import { Archive, WriteConflict } from './persistence.ts';
 import type { Express, Request, Response } from 'express';
 import { RETURN_MATCHES, SFI_READ_TOOLS } from './src/types.ts';
 import type { ActionStatus, CommandAction, CommandDecision, CommandOperation, CommandReturn, CommandState, ObserverSnapshot, SfiReadTool } from './src/types.ts';
@@ -105,55 +104,47 @@ export async function observeSfi(): Promise<ObserverSnapshot> {
   } catch { return {...empty,status:'UNAVAILABLE',summary:'No se pudo leer el runtime de SFI. Ausencia de lectura no equivale a ausencia de actividad.'}; }
 }
 
-interface Options { dataDir: string; projectExists(id: string): boolean }
+interface Options { archive: Archive; projectExists(id: string): Promise<boolean> }
 export function registerCommandRoutes(app: Express, options: Options) {
-  const file = path.join(options.dataDir, 'command-store.json');
   const running = new Set<string>();
-  function load(): CommandState {
-    if (!fs.existsSync(file)) return blank();
-    const parsed = JSON.parse(fs.readFileSync(file,'utf8'));
-    if (!parsed || !['actions','decisions','returns','operations'].every(key => Array.isArray(parsed[key]))) throw Error('Archivo de comando ilegible; se conserva sin modificaciones.');
-    return parsed;
-  }
-  function save(state: CommandState) {
-    fs.mkdirSync(options.dataDir,{recursive:true});
-    const temporary = file + '.' + crypto.randomUUID() + '.tmp';
-    fs.writeFileSync(temporary,JSON.stringify(state,null,2),{encoding:'utf8',mode:0o600});
-    try { fs.renameSync(temporary,file); } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
-  }
+  const load=()=>options.archive.read('command-store',blank,(parsed:any)=>{
+    if(!parsed||!['actions','decisions','returns','operations'].every(key=>Array.isArray(parsed[key])))throw Error('Archivo de comando ilegible.');
+    return parsed as CommandState;
+  });
+  const save=(state:CommandState)=>options.archive.save('command-store',state);
   // A prior process could not verify its outcome after restart. Never fabricate a result.
-  function stateForRead() {
-    const state = load();
+  async function stateForRead() {
+    const state = await load();
     let changed = false;
-    for (const op of state.operations) if (op.status === 'RUNNING' && !running.has(op.id)) {
+    for (const op of state.operations) if (op.status === 'RUNNING' && !running.has(op.id) && (!options.archive.remote||Date.now()-Date.parse(op.createdAt)>120_000)) {
       op.status = 'INTERRUPTED'; op.endedAt=now(); changed=true;
     }
-    if (changed) save(state);
+    if (changed) await save(state);
     return state;
   }
   const wrap = (fn:(req:Request,res:Response)=>unknown) => async (req:Request,res:Response) => {
     // Existing /api middleware validates the same author session. Do not permit cross-origin mutations.
     if (req.method !== 'GET' && !req.is('application/json')) return res.status(415).json({error:'Se requiere JSON.'});
     if (req.get('Sec-Fetch-Site') === 'cross-site') return res.status(403).json({error:'Operación entre orígenes no permitida.'});
-    try { await fn(req,res); } catch { if(!res.headersSent) res.status(500).json({error:'No se pudo completar o persistir la operación. El archivo original no se reemplaza si es ilegible.'}); }
+    try { await fn(req,res); } catch (error) { if(error instanceof WriteConflict&&!res.headersSent)return res.status(409).json({error:error.message}); if(!res.headersSent) res.status(500).json({error:'No se pudo completar o persistir la operación. El archivo original no se reemplaza si es ilegible.'}); }
   };
   function limit(items: unknown[], res: Response) {
     if (items.length < MAX_ITEMS) return true;
     res.status(409).json({error:'Límite de registros alcanzado; requiere revisión del archivo.'}); return false;
   }
-  app.get('/api/command/state',wrap((_req,res)=>res.json(stateForRead())));
+  app.get('/api/command/state',wrap(async (_req,res)=>res.json(await stateForRead())));
   app.get('/api/command/observer',wrap(async (_req,res)=>res.json(await observeSfi())));
-  app.post('/api/command/actions',wrap((req,res)=>{
+  app.post('/api/command/actions',wrap(async (req,res)=>{
     const title=text(req.body?.title,200), projectId=text(req.body?.projectId,100), due=req.body?.due;
     if(!title) return res.status(400).json({error:'Escribe la acción.'});
-    if(projectId&&!options.projectExists(projectId)) return res.status(404).json({error:'Proyecto inexistente.'});
+    if(projectId&&!await options.projectExists(projectId)) return res.status(404).json({error:'Proyecto inexistente.'});
     if(due && !date(due)) return res.status(400).json({error:'Fecha inválida.'});
-    const state=stateForRead(); if(!limit(state.actions,res))return;
+    const state=await stateForRead(); if(!limit(state.actions,res))return;
     const at=now(); const action:CommandAction={id:crypto.randomUUID(),title,status:'OPEN',createdAt:at,updatedAt:at,...(projectId?{projectId}:{}),...(due?{due}:{})};
-    state.actions.unshift(action); save(state); return res.status(201).json({action});
+    state.actions.unshift(action); await save(state); return res.status(201).json({action});
   }));
-  app.patch('/api/command/actions/:id',wrap((req,res)=>{
-    const state=stateForRead(), action=state.actions.find(x=>x.id===req.params.id), status=req.body?.status as ActionStatus;
+  app.patch('/api/command/actions/:id',wrap(async (req,res)=>{
+    const state=await stateForRead(), action=state.actions.find(x=>x.id===req.params.id), status=req.body?.status as ActionStatus;
     if(!action)return res.status(404).json({error:'Acción inexistente.'});
     if(!statuses.includes(status))return res.status(400).json({error:'Estado inválido.'});
     const blockedReason=text(req.body?.blockedReason,280);
@@ -161,28 +152,28 @@ export function registerCommandRoutes(app: Express, options: Options) {
     action.status=status; action.updatedAt=now();
     if(status==='BLOCKED')action.blockedReason=blockedReason; else delete action.blockedReason;
     if(status==='DONE'||status==='DROPPED')action.closedAt=action.updatedAt; else delete action.closedAt;
-    save(state); return res.json({action});
+    await save(state); return res.json({action});
   }));
-  app.post('/api/command/decisions',wrap((req,res)=>{
+  app.post('/api/command/decisions',wrap(async (req,res)=>{
     const title=text(req.body?.title,200),rationale=text(req.body?.rationale,2000),actionId=text(req.body?.actionId,100),decidedAt=req.body?.decidedAt;
     if(!title||!rationale)return res.status(400).json({error:'Escribe decisión y motivo.'});
     if(decidedAt&&!date(decidedAt))return res.status(400).json({error:'Fecha inválida.'});
-    const state=stateForRead();
+    const state=await stateForRead();
     if(actionId&&!state.actions.some(x=>x.id===actionId))return res.status(404).json({error:'Acción vinculada inexistente.'});
     if(!limit(state.decisions,res))return;
     const decision:CommandDecision={id:crypto.randomUUID(),title,rationale,createdAt:now(),decidedAt:decidedAt||now().slice(0,10),...(actionId?{actionId}:{})};
-    state.decisions.unshift(decision); save(state); return res.status(201).json({decision});
+    state.decisions.unshift(decision); await save(state); return res.status(201).json({decision});
   }));
-  app.post('/api/command/returns',wrap((req,res)=>{
+  app.post('/api/command/returns',wrap(async (req,res)=>{
     const kind=req.body?.subject?.kind,id=text(req.body?.subject?.id,100),expected=text(req.body?.expected,1000),observed=text(req.body?.observed,2000),match=req.body?.match;
-    const state=stateForRead(), pool=kind==='action'?state.actions:kind==='decision'?state.decisions:null;
+    const state=await stateForRead(), pool=kind==='action'?state.actions:kind==='decision'?state.decisions:null;
     if(!pool?.some(x=>x.id===id))return res.status(404).json({error:'Selecciona una acción o decisión existente.'});
     if(!expected||!RETURN_MATCHES.includes(match)||(match!=='PENDING'&&!observed))return res.status(400).json({error:'Registra expectativa, estado y, al cerrar, observación.'});
     const previous=state.returns.find(x=>x.subject.kind===kind&&x.subject.id===id);
     if(previous&&previous.expected!==expected)return res.status(409).json({error:'La expectativa original se conserva. Crea otra acción o decisión para una nueva expectativa.'});
     if(!limit(state.returns,res))return;
     const entry:CommandReturn={id:crypto.randomUUID(),subject:{kind,id},expected,observed,match,recordedAt:now(),epistemic:'DECLARED',...(previous?{supersedes:previous.id}:{})};
-    state.returns.unshift(entry); save(state); return res.status(201).json({return:entry});
+    state.returns.unshift(entry); await save(state); return res.status(201).json({return:entry});
   }));
   app.post('/api/command/operations',wrap(async (req,res)=>{
     const tool=req.body?.tool as SfiReadTool,purpose=text(req.body?.purpose,300),id=text(req.body?.requestId,64);
@@ -195,7 +186,7 @@ export function registerCommandRoutes(app: Express, options: Options) {
     if(tool==='get_public_research'&&req.body?.args?.type){
       const t=text(req.body.args.type,30);if(!RESEARCH_TYPES.includes(t))return res.status(400).json({error:'Tipo inválido.'});args.type=t;
     }
-    const state=stateForRead(), existing=state.operations.find(x=>x.id===id);
+    const state=await stateForRead(), existing=state.operations.find(x=>x.id===id);
     if(existing){
       if(existing.tool!==tool||existing.purpose!==purpose||JSON.stringify(existing.args)!==JSON.stringify(args))return res.status(409).json({error:'El identificador pertenece a otra consulta.'});
       return res.status(existing.status==='RUNNING'?202:200).json({operation:existing,idempotent:true});
@@ -203,15 +194,15 @@ export function registerCommandRoutes(app: Express, options: Options) {
     if(!limit(state.operations,res))return;
     const op:CommandOperation={id,tool,args,purpose,actor:'founder',status:'RUNNING',createdAt:now()};
     state.operations.unshift(op); running.add(id);
-    try { save(state); } catch(e){running.delete(id);throw e;}
+    try { await save(state); } catch(e){running.delete(id);throw e;}
     let outcome:Pick<CommandOperation,'status'|'result'>;
     try {const r=await readPublicSfi(tool,args); outcome={status:r.unavailable?'BLOCKED':'DONE',result:r.result};}
     catch {outcome={status:'FAILED',result:{summary:'No se obtuvo una respuesta utilizable de SFI.',truncated:false,availability:'UNKNOWN'}};}
     try {
-      const latest=load(), target=latest.operations.find(x=>x.id===id);
+      const latest=await load(), target=latest.operations.find(x=>x.id===id);
       if(!target)throw Error('Missing persisted operation');
       Object.assign(target,outcome,{endedAt:now()});
-      save(latest); return res.status(201).json({operation:target});
+      await save(latest); return res.status(201).json({operation:target});
     } finally { running.delete(id); }
   }));
 }

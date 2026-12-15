@@ -6,6 +6,7 @@ import type { CommandState, JournalStoreState, ObserverSnapshot, ReturnMatch, Sf
 import { buildField, buildTrajectory, commandSummary, FIELD, latestReturns } from '../lib/trajectory';
 import type { FieldNode, TrajectoryEvent } from '../lib/trajectory';
 import './CommandCenter.css';
+import { DailyField } from './DailyField';
 
 type Tab = 'field'|'actions'|'decisions'|'trajectory'|'sfi';
 const initial: CommandState={actions:[],decisions:[],returns:[],operations:[]};
@@ -62,7 +63,8 @@ export function CommandCenter({store}:{store:JournalStoreState}){
   const [tool,setTool]=useState<SfiReadTool>('get_public_world_state'),[query,setQuery]=useState(''),[purpose,setPurpose]=useState('');
   const [observer,setObserver]=useState<ObserverSnapshot|null>(null),[observing,setObserving]=useState(false);
   const [autoObserve,setAutoObserve]=useState(false);
-  const refresh=async()=>{setState(await request<CommandState>('state'));setLoaded(true);};
+  const [dailyRevision,bumpDaily]=useState(0);
+  const refresh=async()=>{setState(await request<CommandState>('state'));setLoaded(true);bumpDaily(n=>n+1);};
   useEffect(()=>{let active=true;request<CommandState>('state').then(s=>{if(active){setState(s);setLoaded(true)}}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false};},[]);
   useEffect(()=>{if(!autoObserve||tab!=='sfi')return;let active=true;
     const load=async()=>{try{const s=await request<ObserverSnapshot>('observer');if(active)setObserver(s)}catch(e){if(active)setError(e instanceof Error?e.message:'Error de observación');}};
@@ -85,6 +87,7 @@ export function CommandCenter({store}:{store:JournalStoreState}){
       <div><div className="wha-kicker"><ShieldCheck size={13}/> ESPACIO PRIVADO <span> / </span> WELL, HERE WE ARE.</div><h2 id="command-title">Founder's <em>Command</em></h2><p>Acciones, decisiones y contraste con la realidad.</p></div>
       <button className="wha-btn quiet" disabled={busy||loading} onClick={()=>void mutate(async()=>{},'Estado actualizado.')}><RefreshCw size={14}/> Actualizar</button>
     </header>
+    <DailyField revision={dailyRevision}/>
     {error&&<div role="alert" className="wha-alert"><TriangleAlert size={15}/>{error}</div>}
     {notice&&<div role="status" className="wha-notice"><CheckCircle2 size={15}/>{notice}</div>}
     {loading?<Empty>Leyendo el archivo privado…</Empty>:!loaded?<Empty>No se pudo observar el archivo. Los indicadores permanecerán desconocidos hasta recuperar el estado.</Empty>:<>
@@ -120,6 +123,6 @@ export function CommandCenter({store}:{store:JournalStoreState}){
       <Panel title="Eventos de agentes" detail="OBSERVACIÓN DEL RUNTIME">{!observer?.events.length&&<Empty>No hay eventos recuperados. Esto no implica ausencia de actividad.</Empty>}{observer?.events.map(event=><div className="wha-row" key={event.eventId}><div><strong>{event.eventName}</strong><small>{event.sourceId||'Origen no disponible'} · {format(event.occurredAt)}</small></div><span className="wha-kicker">{event.epistemicClass}</span></div>)}</Panel>
       <Panel title="Historial de consultas">{!state.operations.length&&<Empty>No se han realizado consultas.</Empty>}{state.operations.map(op=><article className="wha-record" key={op.id}><div className="wha-record-head"><h4>{op.purpose}</h4><Status value={op.status}/></div><small>{tools[op.tool]} · {format(op.createdAt)} · Recuperación no equivale a validación</small><p>{op.result?.summary||'No hay resultado verificable.'}</p>{op.result?.truncated&&<p>Contenido omitido por límite de tamaño.</p>}{op.result?.payload!==undefined&&<details><summary>Ver respuesta de SFI</summary><pre className="wha-payload">{JSON.stringify(op.result.payload,null,2)}</pre></details>}</article>)}</Panel></div>}
     </>}
-    <footer className="wha-command-foot"><span><ShieldCheck size={12}/> Archivo separado del diario público.</span><span>Almacenamiento de archivo · requiere volumen persistente y respaldo en producción.</span></footer>
+    <footer className="wha-command-foot"><span><ShieldCheck size={12}/> Archivo separado del diario público.</span><a className="wha-btn quiet" href="/api/backup/archive" download>Descargar respaldo privado (registros)</a></footer>
   </section>;
 }

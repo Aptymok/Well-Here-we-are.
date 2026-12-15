@@ -1,10 +1,11 @@
 import 'dotenv/config';
 import crypto from 'crypto';
 import express from 'express';
-import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 import { INITIAL_STORE_STATE } from './src/data/sfiSeedData.ts';
+import { Archive, WriteConflict } from './persistence.ts';
+import { registerDailyFieldRoutes } from './server-daily-field.ts';
 import { registerCommandRoutes } from './server-command.ts';
 import type {
   AccessLayer,
@@ -25,8 +26,7 @@ import type {
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.env.JOURNAL_DATA_DIR || path.join(process.cwd(), 'data'));
-const STORE_PATH = path.join(DATA_DIR, 'sfi-store.json');
-const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+const archive = new Archive(DATA_DIR);
 
 const adminLoginAttempts = new Map<string, { count: number; windowStartedAt: number }>();
 const publicInvestigationAttempts = new Map<string, { count: number; windowStartedAt: number }>();
@@ -82,56 +82,25 @@ function mediaSignatureMatches(mimeType: string, buffer: Buffer): boolean {
   }
 }
 
-function ensureStore(): JournalStoreState {
-  const dir = path.dirname(STORE_PATH);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  if (!fs.existsSync(UPLOADS_DIR)) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(STORE_PATH)) {
-    fs.writeFileSync(STORE_PATH, JSON.stringify(INITIAL_STORE_STATE, null, 2), 'utf8');
-    return structuredClone(INITIAL_STORE_STATE);
-  }
-  try {
-    const raw = fs.readFileSync(STORE_PATH, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<JournalStoreState>;
+async function ensureStore(): Promise<JournalStoreState> {
+  return archive.read('sfi-store',()=>structuredClone(INITIAL_STORE_STATE),(value)=>{
+    if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid journal archive.');
+    const parsed=value as Partial<JournalStoreState>;
     return {
       founderProjects: Array.isArray(parsed.founderProjects) ? parsed.founderProjects : [],
       founderWorkflows: Array.isArray(parsed.founderWorkflows) ? parsed.founderWorkflows : [],
       articles: Array.isArray(parsed.articles) ? parsed.articles : INITIAL_STORE_STATE.articles,
       articleRevisions: Array.isArray(parsed.articleRevisions) ? parsed.articleRevisions : [],
-      journeyLogs: Array.isArray(parsed.journeyLogs)
-        ? parsed.journeyLogs
-        : INITIAL_STORE_STATE.journeyLogs,
-      investigations: Array.isArray(parsed.investigations)
-        ? parsed.investigations
-        : INITIAL_STORE_STATE.investigations,
+      journeyLogs: Array.isArray(parsed.journeyLogs) ? parsed.journeyLogs : INITIAL_STORE_STATE.journeyLogs,
+      investigations: Array.isArray(parsed.investigations) ? parsed.investigations : INITIAL_STORE_STATE.investigations,
       mediaArtifacts: Array.isArray(parsed.mediaArtifacts) ? parsed.mediaArtifacts : [],
-      graphNodes: Array.isArray(parsed.graphNodes)
-        ? parsed.graphNodes
-        : INITIAL_STORE_STATE.graphNodes,
-      graphEdges: Array.isArray(parsed.graphEdges)
-        ? parsed.graphEdges
-        : INITIAL_STORE_STATE.graphEdges,
+      graphNodes: Array.isArray(parsed.graphNodes) ? parsed.graphNodes : INITIAL_STORE_STATE.graphNodes,
+      graphEdges: Array.isArray(parsed.graphEdges) ? parsed.graphEdges : INITIAL_STORE_STATE.graphEdges,
       inquiries: parsed.inquiries || INITIAL_STORE_STATE.inquiries,
     };
-  } catch {
-    // Never replace an unreadable archive with an empty seed; preserve the original for recovery.
-    throw new Error('The journal archive could not be read. The original file was left untouched.');
-  }
+  });
 }
-
-function saveStore(state: JournalStoreState): void {
-  const dir = path.dirname(STORE_PATH);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  const temporaryPath = `${STORE_PATH}.${crypto.randomUUID()}.tmp`;
-  fs.writeFileSync(temporaryPath, JSON.stringify(state, null, 2), 'utf8');
-  fs.renameSync(temporaryPath, STORE_PATH);
-}
+async function saveStore(state: JournalStoreState){await archive.save('sfi-store',state);}
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -283,8 +252,17 @@ function parseJsonSafely<T>(raw: string | undefined): T | null {
   }
 }
 
-async function createServer() {
+export async function createApp(serverless=false) {
   const app = express();
+  for (const method of ['get','post','put','patch','delete','use'] as const) {
+    const original=app[method].bind(app) as (...args:any[])=>any;
+    (app as any)[method]=(...args:any[])=>original(...args.map(handler=>
+      typeof handler==='function'&&handler.length<4
+        ? (req:express.Request,res:express.Response,next:express.NextFunction)=>{
+            try { Promise.resolve(handler(req,res,next)).catch(next); } catch(error){ next(error); }
+          }
+        : handler));
+  }
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -298,13 +276,13 @@ async function createServer() {
   // =========================================================================
   // SEO & DISCOVERABILITY ENDPOINTS (robots.txt, sitemap.xml, feed.xml)
   // =========================================================================
-  app.get('/robots.txt', (req, res) => {
+  app.get('/robots.txt', async (req, res) => {
     const baseUrl = getBaseUrl(req);
     res.type('text/plain').send(`User-agent: *\nAllow: /\nSitemap: ${baseUrl}/sitemap.xml\n`);
   });
 
-  app.get('/sitemap.xml', (req, res) => {
-    const store = ensureStore();
+  app.get('/sitemap.xml', async (req, res) => {
+    const store = await ensureStore();
     const baseUrl = getBaseUrl(req);
     const urls = [
       { loc: `${baseUrl}/`, priority: '1.0' },
@@ -330,8 +308,8 @@ ${urls
     res.type('application/xml').send(xml);
   });
 
-  app.get('/feed.xml', (req, res) => {
-    const store = ensureStore();
+  app.get('/feed.xml', async (req, res) => {
+    const store = await ensureStore();
     const baseUrl = getBaseUrl(req);
     const items = store.articles
       .map(
@@ -362,7 +340,7 @@ ${items}
   // =========================================================================
   // ADMIN AUTHENTICATION — fail closed until both deployment secrets exist
   // =========================================================================
-  app.post('/api/admin/login', (req, res) => {
+  app.post('/api/admin/login', async (req, res) => {
     const password = process.env.SFI_ADMIN_PASSWORD;
     const secret = process.env.SFI_ADMIN_SESSION_SECRET;
     if (!password || password.length < 12 || !secret || secret.length < 32) {
@@ -385,6 +363,9 @@ ${items}
       }
     }
 
+    if(archive.remote && !await archive.loginAttempt('author',ADMIN_LOGIN_MAX_ATTEMPTS,ADMIN_LOGIN_WINDOW_MS)){
+      res.status(429).json({error:'Too many sign-in attempts. Try again in 15 minutes.'});return;
+    }
     const supplied = typeof req.body?.password === 'string' ? req.body.password : '';
     const suppliedBuffer = Buffer.from(supplied);
     const expectedBuffer = Buffer.from(password);
@@ -396,6 +377,7 @@ ${items}
       return;
     }
     adminLoginAttempts.delete(attemptKey);
+    await archive.clearLoginAttempt('author');
     const payload = Buffer.from(JSON.stringify({ exp: Date.now() + 8 * 60 * 60 * 1000 })).toString('base64url');
     const signature = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
     const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
@@ -403,26 +385,27 @@ ${items}
     res.json({ authenticated: true });
   });
 
-  app.get('/api/admin/session', (req, res) => {
+  app.get('/api/admin/session', async (req, res) => {
     res.json({ authenticated: readAdminSession(req) });
   });
 
-  app.post('/api/admin/logout', (req, res) => {
+  app.post('/api/admin/logout', async (req, res) => {
     const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
     res.setHeader('Set-Cookie', `sfi_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`);
     res.json({ authenticated: false });
   });
 
-  app.use('/api', (req, res, next) => {
+  app.use('/api', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
+    if (req.path === '/health' && req.method === 'GET') return next();
     if (req.path === '/admin/login' || req.path === '/admin/session' || req.path === '/admin/logout') return next();
     if (req.method === 'GET' && req.path === '/state') return next();
     if (req.method === 'GET' && req.path.startsWith('/media/file/')) {
       if (readAdminSession(req)) return next();
       const filename = path.basename(req.path);
-      const store = ensureStore();
+      const store = await ensureStore();
       const artifact = store.mediaArtifacts.find((item) => path.basename(item.url) === filename);
-      const isPublic = artifact && store.articles.some((article) => (article.attachedMediaIds || []).includes(artifact.id));
+      const isPublic = artifact && !artifact.archivedAt && store.articles.some((article) => (article.attachedMediaIds || []).includes(artifact.id));
       if (isPublic) return next();
     }
     if (req.path === '/investigate' && req.method === 'POST' && req.body?.saveToDossier === false) {
@@ -459,8 +442,19 @@ ${items}
   // =========================================================================
   // STATE RETRIEVAL
   // =========================================================================
-  app.get('/api/state', (req, res) => {
-    const store = ensureStore();
+  app.get('/api/health',async (_req,res)=>{
+    try {const storage=await archive.health();res.json({status:'ready',storage,authorConfigured:Boolean(process.env.SFI_ADMIN_PASSWORD&&process.env.SFI_ADMIN_SESSION_SECRET)});}
+    catch {res.status(503).json({status:'blocked',storage:'not_verified'});}
+  });
+  app.get('/api/backup/archive',async (_req,res)=>{
+    const journal=await ensureStore();
+    const command=await archive.read('command-store',()=>({actions:[],decisions:[],returns:[],operations:[]}),(v:any)=>{if(!v||!Array.isArray(v.actions)||!Array.isArray(v.decisions)||!Array.isArray(v.returns)||!Array.isArray(v.operations))throw Error('Invalid archive');return v});
+    const dailyField=await archive.read('daily-field',()=>({images:[]}),(v:any)=>{if(!v||!Array.isArray(v.images))throw Error('Invalid archive');return v});
+    res.setHeader('Content-Disposition','attachment; filename="well-here-private-archive.json"');
+    res.json({format:'WHA_PRIVATE_ARCHIVE_V1',exportedAt:new Date().toISOString(),journal,command,dailyField,notice:'Private metadata and records only. Media originals remain separate; use authenticated asset routes for bytes.'});
+  });
+  app.get('/api/state', async (req, res) => {
+    const store = await ensureStore();
     res.json(readAdminSession(req) && req.query.view !== 'public' ? store : publicJournalState(store));
   });
 
@@ -470,7 +464,7 @@ ${items}
   app.post(
     '/api/media',
     express.raw({ type: '*/*', limit: '20mb' }),
-    (req, res) => {
+    async (req, res) => {
       const mimeType = String(req.headers['content-type'] || '')
         .split(';')[0]
         .trim()
@@ -506,13 +500,8 @@ ${items}
         .filter(Boolean);
 
       const safeFilename = `${crypto.randomUUID()}${spec.ext}`;
-      const targetPath = path.resolve(UPLOADS_DIR, safeFilename);
-      if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
-        res.status(400).json({ error: 'Invalid upload destination.' });
-        return;
-      }
-
-      fs.writeFileSync(targetPath, buf);
+      if(archive.remote && buf.byteLength>3_500_000){res.status(413).json({error:'En producción, el archivo debe pesar como máximo 3.5 MB.'});return;}
+      await archive.putAsset('uploads/'+safeFilename,buf);
 
       const allowedKinds: MediaArtifact['kind'][] = ['photo', 'video', 'talk', 'document'];
       const kind: MediaArtifact['kind'] = allowedKinds.includes(rawKind as MediaArtifact['kind'])
@@ -533,7 +522,7 @@ ${items}
         linkedJourneyIds: [],
       };
 
-      const store = ensureStore();
+      const store = await ensureStore();
       store.mediaArtifacts.unshift(artifact);
 
       // Attach back-references on linked graph nodes
@@ -545,24 +534,20 @@ ${items}
         }
       }
 
-      saveStore(store);
+      await saveStore(store);
       res.status(201).json({ artifact });
     }
   );
 
-  app.get('/api/media/file/:filename', (req, res) => {
+  app.get('/api/media/file/:filename', async (req, res) => {
     const filename = path.basename(String(req.params.filename || ''));
-    const resolved = path.resolve(UPLOADS_DIR, filename);
-    if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
-      res.status(404).json({ error: 'Media artifact not found.' });
-      return;
-    }
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Disposition', 'inline');
-    res.sendFile(resolved);
+    const bytes = await archive.getAsset('uploads/'+filename);
+    if (!bytes) {res.status(404).json({error:'Media artifact not found.'});return;}
+    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Disposition','inline');
+    res.type(path.extname(filename)).send(bytes);
   });
 
-  app.put('/api/media/:id', (req, res) => {
+  app.put('/api/media/:id', async (req, res) => {
     const mediaId = String(req.params.id || '');
     const { title, caption, linkedNodeIds, archived } = req.body as {
       title?: string;
@@ -571,7 +556,7 @@ ${items}
       archived?: boolean;
     };
 
-    const store = ensureStore();
+    const store = await ensureStore();
     const artifact = store.mediaArtifacts.find((m) => m.id === mediaId);
     if (!artifact) {
       res.status(404).json({ error: 'Media artifact not found.' });
@@ -605,13 +590,13 @@ ${items}
       }
     }
 
-    saveStore(store);
+    await saveStore(store);
     res.json({ artifact });
   });
 
-  app.delete('/api/media/:id', (req, res) => {
+  app.delete('/api/media/:id', async (req, res) => {
     const mediaId = String(req.params.id || '');
-    const store = ensureStore();
+    const store = await ensureStore();
     const idx = store.mediaArtifacts.findIndex((m) => m.id === mediaId);
     if (idx === -1) {
       res.status(404).json({ error: 'Media artifact not found.' });
@@ -626,7 +611,7 @@ ${items}
       if (node.attachedMediaIds) node.attachedMediaIds = node.attachedMediaIds.filter((id) => id !== mediaId);
     }
     // Keep the original file and metadata; archival only removes it from public publication.
-    saveStore(store);
+    await saveStore(store);
     res.json({ archivedId: mediaId, retainedOriginal: true });
   });
 
@@ -637,7 +622,7 @@ ${items}
   const privateText = (value: unknown, limit: number) =>
     typeof value === 'string' ? value.trim().slice(0, limit) : '';
 
-  app.post('/api/founder/notes', (req, res) => {
+  app.post('/api/founder/notes', async (req, res) => {
     const rawNote = privateText(req.body?.text, 2200);
     if (!rawNote) {
       res.status(400).json({ error: 'Write something before saving your note.' });
@@ -653,19 +638,19 @@ ${items}
       encounteredOrg: '', manhattanRealWorldSignals: [], aiInsight: '', actionableNextMoves: [],
       nextStep: '', manhattanConnection: '', groundedSources: [], attachedMediaIds: [], linkedNodeIds: [],
     };
-    const store = ensureStore();
+    const store = await ensureStore();
     store.journeyLogs.unshift(entry);
-    saveStore(store);
+    await saveStore(store);
     res.status(201).json({ entry });
   });
 
-  app.post('/api/founder/projects', (req, res) => {
+  app.post('/api/founder/projects', async (req, res) => {
     const title = privateText(req.body?.title, 120);
     if (!title) {
       res.status(400).json({ error: 'Give the project a name.' });
       return;
     }
-    const store = ensureStore();
+    const store = await ensureStore();
     const projects = store.founderProjects ?? [];
     const existing = projects.find((project) => project.title.toLowerCase() === title.toLowerCase());
     if (existing) {
@@ -676,12 +661,12 @@ ${items}
       id: crypto.randomUUID(), title, nextAction: privateText(req.body?.nextAction, 280),
     };
     store.founderProjects = [project, ...projects];
-    saveStore(store);
+    await saveStore(store);
     res.status(201).json({ project });
   });
 
-  app.put('/api/founder/workflows/:noteId', (req, res) => {
-    const store = ensureStore();
+  app.put('/api/founder/workflows/:noteId', async (req, res) => {
+    const store = await ensureStore();
     const noteId = req.params.noteId;
     const projectId = privateText(req.body?.projectId, 100);
     if (!store.journeyLogs.some((entry) => entry.id === noteId && !entry.archivedAt && !entry.publishedAt)
@@ -694,11 +679,12 @@ ${items}
       body: privateText(req.body?.body, 16000), updatedAt: new Date().toISOString(),
     };
     store.founderWorkflows = [workflow, ...(store.founderWorkflows ?? []).filter((item) => item.noteId !== noteId)];
-    saveStore(store);
+    await saveStore(store);
     res.json({ workflow });
   });
 
-  registerCommandRoutes(app, { dataDir: DATA_DIR, projectExists: (id) => (ensureStore().founderProjects ?? []).some(project => project.id === id) });
+  registerDailyFieldRoutes(app,archive);
+  registerCommandRoutes(app, { archive, projectExists: async (id) => ((await ensureStore()).founderProjects ?? []).some(project => project.id === id) });
 
   app.post('/api/journey', async (req, res) => {
     try {
@@ -760,7 +746,7 @@ ${items}
         : 'immersion';
 
       const ai = getAiClient();
-      const store = ensureStore();
+      const store = await ensureStore();
 
       const orgContext = store.investigations
         .map((inv) => `- ${inv.organization} (${inv.district}): ${inv.headline}`)
@@ -895,7 +881,7 @@ Return ONLY a valid JSON block wrapped in \`\`\`json ... \`\`\` with:
       };
 
       store.journeyLogs.unshift(entry);
-      saveStore(store);
+      await saveStore(store);
 
       res.status(201).json({ entry });
     } catch (err) {
@@ -904,9 +890,9 @@ Return ONLY a valid JSON block wrapped in \`\`\`json ... \`\`\` with:
     }
   });
 
-  app.put('/api/journey/:id', (req, res) => {
+  app.put('/api/journey/:id', async (req, res) => {
     const id = String(req.params.id || '');
-    const store = ensureStore();
+    const store = await ensureStore();
     const entry = store.journeyLogs.find((item) => item.id === id);
     if (!entry) {
       res.status(404).json({ error: 'Journey entry not found.' });
@@ -927,20 +913,20 @@ Return ONLY a valid JSON block wrapped in \`\`\`json ... \`\`\` with:
     } else if (req.body?.published === false) {
       entry.publishedAt = undefined;
     }
-    saveStore(store);
+    await saveStore(store);
     res.json({ entry });
   });
 
-  app.delete('/api/journey/:id', (req, res) => {
+  app.delete('/api/journey/:id', async (req, res) => {
     const id = String(req.params.id || '');
-    const store = ensureStore();
+    const store = await ensureStore();
     const entry = store.journeyLogs.find((item) => item.id === id);
     if (!entry) {
       res.status(404).json({ error: 'Journey entry not found.' });
       return;
     }
     entry.archivedAt = new Date().toISOString();
-    saveStore(store);
+    await saveStore(store);
     res.json({ archivedId: id, retainedOriginal: true });
   });
 
@@ -1079,7 +1065,7 @@ Return ONLY a valid JSON object (wrapped in \`\`\`json ... \`\`\`) with these ex
         return;
       }
 
-      const store = ensureStore();
+      const store = await ensureStore();
       const investigation: OrganizationInvestigation = {
         id: `INV-${Date.now().toString(36).toUpperCase()}`,
         organization: safeOrg,
@@ -1104,7 +1090,7 @@ Return ONLY a valid JSON object (wrapped in \`\`\`json ... \`\`\`) with these ex
 
       if (saveToDossier !== false) {
         store.investigations.unshift(investigation);
-        saveStore(store);
+        await saveStore(store);
       }
 
       res.status(201).json({ investigation });
@@ -1192,7 +1178,7 @@ Return JSON with:
     }
   });
 
-  app.post('/api/articles', (req, res) => {
+  app.post('/api/articles', async (req, res) => {
     const {
       title,
       subtitle,
@@ -1226,7 +1212,7 @@ Return JSON with:
       return;
     }
 
-    const store = ensureStore();
+    const store = await ensureStore();
     const paragraphs = bodyText
       .split(/\n{2,}/)
       .map((p) => p.trim())
@@ -1271,13 +1257,13 @@ Return JSON with:
     };
 
     store.articles.unshift(article);
-    saveStore(store);
+    await saveStore(store);
     res.status(201).json({ article });
   });
 
-  app.put('/api/articles/:id', (req, res) => {
+  app.put('/api/articles/:id', async (req, res) => {
     const id = String(req.params.id || '');
-    const store = ensureStore();
+    const store = await ensureStore();
     const article = store.articles.find((a) => a.id === id);
     if (!article) {
       res.status(404).json({ error: 'Article not found.' });
@@ -1317,14 +1303,14 @@ Return JSON with:
     if (Array.isArray(linkedNodeIds)) article.linkedNodeIds = linkedNodeIds.slice(0, 12);
     if (Array.isArray(attachedMediaIds)) article.attachedMediaIds = attachedMediaIds.slice(0, 12);
 
-    saveStore(store);
+    await saveStore(store);
     res.json({ article });
   });
 
-  app.post('/api/articles/:id/restore', (req, res) => {
+  app.post('/api/articles/:id/restore', async (req, res) => {
     const articleId = String(req.params.id || '');
     const revisionId = typeof req.body?.revisionId === 'string' ? req.body.revisionId : '';
-    const store = ensureStore();
+    const store = await ensureStore();
     const revision = store.articleRevisions.find((item) => item.id === revisionId && item.articleId === articleId);
     if (!revision) {
       res.status(404).json({ error: 'Article revision not found.' });
@@ -1338,13 +1324,13 @@ Return JSON with:
     } else {
       store.articles.unshift(structuredClone(revision.snapshot));
     }
-    saveStore(store);
+    await saveStore(store);
     res.json({ article: revision.snapshot, restoredRevisionId: revisionId });
   });
 
-  app.delete('/api/articles/:id', (req, res) => {
+  app.delete('/api/articles/:id', async (req, res) => {
     const id = String(req.params.id || '');
-    const store = ensureStore();
+    const store = await ensureStore();
     const idx = store.articles.findIndex((a) => a.id === id);
     if (idx === -1) {
       res.status(404).json({ error: 'Article not found.' });
@@ -1352,14 +1338,14 @@ Return JSON with:
     }
     const [article] = store.articles.splice(idx, 1);
     store.articleRevisions.unshift({ id: `REV-${crypto.randomUUID()}`, articleId: article.id, savedAt: new Date().toISOString(), action: 'UNPUBLISHED', snapshot: structuredClone(article) });
-    saveStore(store);
+    await saveStore(store);
     res.json({ unpublishedId: id, retainedRevision: true });
   });
 
   // =========================================================================
   // EVIDENCE GRAPH NODES & EDGES CRUD (Author Console)
   // =========================================================================
-  app.post('/api/nodes', (req, res) => {
+  app.post('/api/nodes', async (req, res) => {
     const {
       label,
       family,
@@ -1378,7 +1364,7 @@ Return JSON with:
       return;
     }
 
-    const store = ensureStore();
+    const store = await ensureStore();
     const count = store.graphNodes.length;
     const node: GraphNode = {
       id: `N-${Date.now().toString(36).toUpperCase().slice(-5)}`,
@@ -1400,13 +1386,13 @@ Return JSON with:
     };
 
     store.graphNodes.push(node);
-    saveStore(store);
+    await saveStore(store);
     res.status(201).json({ node });
   });
 
-  app.put('/api/nodes/:id', (req, res) => {
+  app.put('/api/nodes/:id', async (req, res) => {
     const id = String(req.params.id || '');
-    const store = ensureStore();
+    const store = await ensureStore();
     const node = store.graphNodes.find((n) => n.id === id);
     if (!node) {
       res.status(404).json({ error: 'Node not found.' });
@@ -1428,13 +1414,13 @@ Return JSON with:
     if (Array.isArray(attachedMediaIds)) node.attachedMediaIds = attachedMediaIds.slice(0, 12);
     if (typeof archived === 'boolean') node.archivedAt = archived ? new Date().toISOString() : undefined;
 
-    saveStore(store);
+    await saveStore(store);
     res.json({ node });
   });
 
-  app.delete('/api/nodes/:id', (req, res) => {
+  app.delete('/api/nodes/:id', async (req, res) => {
     const id = String(req.params.id || '');
-    const store = ensureStore();
+    const store = await ensureStore();
     const node = store.graphNodes.find((item) => item.id === id);
     if (!node) {
       res.status(404).json({ error: 'Node not found.' });
@@ -1442,18 +1428,18 @@ Return JSON with:
     }
     node.archivedAt = new Date().toISOString();
     // Keep the node, its links, inquiries and attached records for later restoration.
-    saveStore(store);
+    await saveStore(store);
     res.json({ archivedId: id, retainedRecord: true });
   });
 
-  app.post('/api/edges', (req, res) => {
+  app.post('/api/edges', async (req, res) => {
     const { source, target, type, verified, style, note } = req.body as Partial<GraphEdge>;
     if (!source || !target || source === target) {
       res.status(400).json({ error: 'Select two distinct nodes to link.' });
       return;
     }
 
-    const store = ensureStore();
+    const store = await ensureStore();
     const hasSrc = store.graphNodes.some((n) => n.id === source);
     const hasTgt = store.graphNodes.some((n) => n.id === target);
     if (!hasSrc || !hasTgt) {
@@ -1470,37 +1456,37 @@ Return JSON with:
       note: (note || '').slice(0, 200),
     };
     store.graphEdges.push(edge);
-    saveStore(store);
+    await saveStore(store);
     res.status(201).json({ edge });
   });
 
-  app.put('/api/edges', (req, res) => {
+  app.put('/api/edges', async (req, res) => {
     const { source, target, type, archived } = req.body as { source?: string; target?: string; type?: string; archived?: boolean };
-    const store = ensureStore();
+    const store = await ensureStore();
     const edge = store.graphEdges.find((item) => item.source === source && item.target === target && item.type === type);
     if (!edge) {
       res.status(404).json({ error: 'Relationship not found.' });
       return;
     }
     if (typeof archived === 'boolean') edge.archivedAt = archived ? new Date().toISOString() : undefined;
-    saveStore(store);
+    await saveStore(store);
     res.json({ edge });
   });
 
-  app.delete('/api/edges', (req, res) => {
+  app.delete('/api/edges', async (req, res) => {
     const { source, target, type } = req.body as { source?: string; target?: string; type?: string };
-    const store = ensureStore();
+    const store = await ensureStore();
     const edge = store.graphEdges.find((item) => item.source === source && item.target === target && (!type || item.type === type));
     if (!edge) {
       res.status(404).json({ error: 'Relationship not found.' });
       return;
     }
     edge.archivedAt = new Date().toISOString();
-    saveStore(store);
+    await saveStore(store);
     res.json({ archived: true, retainedRelationship: true });
   });
 
-  app.post('/api/nodes/:id/inquiries', (req, res) => {
+  app.post('/api/nodes/:id/inquiries', async (req, res) => {
     const nodeId = String(req.params.id || '').slice(0, 40);
     const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 240) : '';
     if (!nodeId || !text) {
@@ -1508,7 +1494,7 @@ Return JSON with:
       return;
     }
 
-    const store = ensureStore();
+    const store = await ensureStore();
     if (!store.inquiries[nodeId]) {
       store.inquiries[nodeId] = [];
     }
@@ -1520,13 +1506,19 @@ Return JSON with:
         .slice(0, 5)}`,
     };
     store.inquiries[nodeId].unshift(inquiry);
-    saveStore(store);
+    await saveStore(store);
     res.status(201).json({ inquiry });
   });
 
   // =========================================================================
   // VITE DEV MIDDLEWARE OR PRODUCTION STATIC ASSETS
   // =========================================================================
+  app.use((err:unknown,_req:express.Request,res:express.Response,_next:express.NextFunction)=>{
+    if(res.headersSent)return;
+    if(err instanceof WriteConflict){res.status(409).json({error:err.message});return;}
+    res.status(503).json({error:'No se pudo recuperar o persistir el archivo. No se sustituyó por un registro vacío.'});
+  });
+  if(serverless){app.use((_req,res)=>res.status(404).json({error:'Route not found.'}));return app;}
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -1542,12 +1534,10 @@ Return JSON with:
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SFI Manhattan Journal running at http://localhost:${PORT}`);
+  return app;
+}
+if(!process.env.VERCEL){
+  createApp().then(app=>app.listen(PORT,'0.0.0.0',()=>console.log('Journal running on port '+PORT))).catch(()=>{
+    console.error('Journal server failed to start.');process.exit(1);
   });
 }
-
-createServer().catch((err) => {
-  console.error('Server failed to start:', err);
-  process.exit(1);
-});

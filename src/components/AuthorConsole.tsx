@@ -906,7 +906,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
 
             <div className="space-y-1">
               <label className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                Select File (JPG, PNG, MP4, WebM, MP3, WAV, M4A, PDF — max 20MB)
+                Select File (JPG, PNG, MP4, WebM, MP3, WAV, M4A, PDF — max 3.5 MB in production; 20 MB local)
               </label>
               <input
                 type="file"

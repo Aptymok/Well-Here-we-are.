@@ -32,6 +32,9 @@ jobs:
       - name: Test private command center
         run: bun run test:command
 
+      - name: Test Daily Field and archive concurrency
+        run: bun run test:daily
+
       - name: Type-check
         run: bun run lint
 
