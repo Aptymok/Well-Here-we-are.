@@ -395,6 +395,39 @@ ${items}
     res.json({ authenticated: false });
   });
 
+  // Stateless MCP transport; dedicated bearer credential, no administrative session bypass.
+  app.post('/api/mcp', async (req,res) => {
+    res.setHeader('Cache-Control','no-store');
+    const secret=process.env.WHA_MCP_TOKEN||'';
+    const supplied=String(req.headers.authorization||'');
+    const a=Buffer.from(supplied),b=Buffer.from('Bearer '+secret);
+    if(secret.length<32||a.length!==b.length||!crypto.timingSafeEqual(a,b)){res.status(401).json({error:'Unauthorized'});return;}
+    const m=req.body;
+    if(!m||m.jsonrpc!=='2.0'||typeof m.method!=='string'){res.status(400).json({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid request'}});return;}
+    if(m.id===undefined){res.status(202).end();return;}
+    const reply=(result:unknown)=>res.json({jsonrpc:'2.0',id:m.id,result});
+    const fail=(code:number,message:string)=>res.json({jsonrpc:'2.0',id:m.id,error:{code,message}});
+    const tools=[
+      {name:'public_state',description:'Read public journal records only',inputSchema:{type:'object',properties:{},additionalProperties:false}},
+      {name:'submit_proposal',description:'Save an unverified private agent proposal for founder review; never publishes',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:1900}},required:['text'],additionalProperties:false}}
+    ];
+    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.1.0'}});return;}
+    if(m.method==='ping'){reply({});return;}
+    if(m.method==='tools/list'){reply({tools});return;}
+    if(m.method!=='tools/call'){fail(-32601,'Method not found');return;}
+    try{
+      const store=await ensureStore();
+      if(m.params?.name==='public_state'){reply({content:[{type:'text',text:JSON.stringify(publicJournalState(store))}]});return;}
+      if(m.params?.name!=='submit_proposal'){fail(-32602,'Unknown tool');return;}
+      const text=privateText(m.params?.arguments?.text,1900);
+      if(!text){fail(-32602,'Proposal text required');return;}
+      const date=new Date().toISOString().slice(0,10);
+      const entry:JourneyLogEntry={id:crypto.randomUUID(),date,timestamp:date,phase:'Founder Desk',rawNote:'Agent proposal (unverified): '+text,epistemic:'DECLARED',energyMood:'reflective',culturalFormMood:'origin',systemicTheme:'Private note',location:'',boroughZone:'',coordinatesLabel:'',encounteredOrg:'',manhattanRealWorldSignals:[],aiInsight:'',actionableNextMoves:[],nextStep:'',manhattanConnection:'',groundedSources:[],attachedMediaIds:[],linkedNodeIds:[]};
+      store.journeyLogs.unshift(entry);await saveStore(store);
+      reply({content:[{type:'text',text:JSON.stringify({id:entry.id,status:'saved_for_review',published:false})}]});
+    }catch{reply({isError:true,content:[{type:'text',text:'Operation failed; persistence not confirmed.'}]});}
+  });
+  app.get('/api/mcp',(_req,res)=>{res.status(405).end();});
   app.use('/api', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     if (req.path === '/health' && req.method === 'GET') return next();
