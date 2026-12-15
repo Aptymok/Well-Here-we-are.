@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AgentStudio } from './AgentStudio';
 import { FounderDesk } from './FounderDesk';
 import { CommandCenter } from './CommandCenter';
 import {
@@ -30,7 +31,7 @@ interface AuthorConsoleProps {
   onRefreshState: (next: JournalStoreState) => void;
 }
 
-type ConsoleTab = 'command' | 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
+type ConsoleTab = 'agents' | 'command' | 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
 
 const CATEGORIES: ArticleDispatch['category'][] = [
   'Founder Chronicles',
@@ -575,7 +576,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
         </div>
       </section>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {([['founder','Notes & projects',23],['command','Command center',24],['nodes','Connections',25]] as const).map(([id,label,n]) => <button key={id} type="button" onClick={()=>setTab(id)} className="group relative overflow-hidden text-left bg-stone-900 text-white aspect-[4/3]"><img src={'/images/Designer%20('+n+').png'} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover opacity-70 group-hover:opacity-90 transition-opacity"/><span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-4 text-xl">{label}</span></button>)}
+        {([['founder','Notes & projects',23],['command','Command center',24],['nodes','Connections',25],['agents','Agents / Manhattan',26]] as const).map(([id,label,n]) => <button key={id} type="button" onClick={()=>setTab(id)} className="group relative overflow-hidden text-left bg-stone-900 text-white aspect-[4/3]"><img src={'/images/Designer%20('+n+').png'} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover opacity-70 group-hover:opacity-90 transition-opacity"/><span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-4 text-xl">{label}</span></button>)}
         <figure className="relative overflow-hidden aspect-[4/3]"><img src="/images/Designer%20(26).png" alt="Editorial artwork" loading="lazy" className="h-full w-full object-cover"/></figure>
       </div>
       {/* Console Orientation Banner */}
@@ -608,6 +609,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
       {/* Console Tab Bar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] pb-4">
         {[
+          { id: 'agents', label: 'Agents / Manhattan' },
           { id: 'command', label: 'Command Center' },
           { id: 'founder', label: 'Escritorio del fundador' },
           { id: 'dispatches', label: `Write & Edit Dispatches (${store.articles.length})` },
@@ -637,6 +639,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
         })}
       </div>
 
+      {tab === 'agents' && <AgentStudio refresh={reloadServerState} />}
       {tab === 'command' && <CommandCenter store={store} />}
       {tab === 'founder' && <FounderDesk store={store} refresh={reloadServerState} />}
 
