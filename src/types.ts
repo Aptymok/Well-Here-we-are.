@@ -210,7 +210,23 @@ export interface ArticleRevision {
   snapshot: ArticleDispatch;
 }
 
+export interface FounderProject {
+  id: string;
+  title: string;
+  nextAction: string;
+}
+
+export interface FounderWorkflow {
+  noteId: string;
+  projectId: string;
+  title: string;
+  body: string;
+  updatedAt: string;
+}
+
 export interface JournalStoreState {
+  founderProjects?: FounderProject[];
+  founderWorkflows?: FounderWorkflow[];
   articles: ArticleDispatch[];
   articleRevisions: ArticleRevision[];
   journeyLogs: JourneyLogEntry[];

@@ -149,18 +149,18 @@ export default function App() {
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-ink)]">
       {/* 3-Zone Top Bar About this journal */}
       <header className="sticky top-0 z-40 bg-[var(--bg-canvas)]/95 backdrop-blur-sm border-b border-[var(--border-hairline)]">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-2 xl:gap-8">
           <a
             href="#plate-section"
             onClick={() => setViewMode('reader')}
-            className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-ink)] whitespace-nowrap shrink-0"
+            className="font-display min-w-0 truncate text-lg sm:text-2xl font-semibold tracking-tight text-[var(--text-ink)]"
           >
             WELL, HERE WE ARE.
           </a>
 
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-[var(--text-secondary)]"
+            className="hidden xl:flex items-center gap-6 text-sm font-medium text-[var(--text-secondary)]"
           >
             <a
               href="#life-section"
@@ -208,7 +208,8 @@ export default function App() {
 
           <button
             type="button"
-            className="md:hidden px-3 py-2 border border-[var(--border-hairline)] text-xs"
+            hidden={viewMode !== 'reader'}
+            className="xl:hidden shrink-0 px-2 sm:px-3 py-2 border border-[var(--border-hairline)] text-xs"
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-journal-navigation"
             onClick={() => setMobileMenuOpen((open) => !open)}
@@ -233,7 +234,7 @@ export default function App() {
       </header>
 
       {mobileMenuOpen && viewMode === 'reader' && (
-        <nav id="mobile-journal-navigation" aria-label="Mobile navigation" className="md:hidden border-b border-[var(--border-hairline)] bg-white px-5 py-4 grid grid-cols-2 gap-3 text-sm">
+        <nav id="mobile-journal-navigation" aria-label="Mobile navigation" className="xl:hidden border-b border-[var(--border-hairline)] bg-white px-5 py-4 grid grid-cols-2 gap-3 text-sm">
           {[
             ['The Life', '#life-section'],
             ['The Work', '#investigations-section'],

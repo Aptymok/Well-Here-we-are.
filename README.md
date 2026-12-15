@@ -46,6 +46,10 @@ GitHub Actions runs both checks on pushes to `main`.
 - Uploaded media is checked against its declared file signature before acceptance.
 - If the local journal archive is unreadable, the server refuses to overwrite it with empty starter data; state writes use an atomic file replacement.
 
+## Founder Desk
+
+After signing in, choose **Escritorio del fundador**. Save a private note (or select an existing one), link it to a reusable project with a next action, and save a separate draft. The outline is optional and does not import the private note. The desk does not use Gemini, publish an article, or send data to SFI. Production backups and durable storage are still needed before using it for personal material. Run the isolated integration check with `bun run test:founder`.
+
 ## Storage boundary
 
 The current server stores its journal state and uploaded files in the local `data/` directory. This is suitable for local development and evaluation. It is not a durable multi-instance production storage layer. Choose and implement the deployment storage adapter only after selecting the hosting environment; do not assume local files persist on a hosted platform.

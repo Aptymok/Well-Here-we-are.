@@ -10,6 +10,8 @@ import type {
   ArticleDispatch,
   ArticleRevision,
   EpistemicState,
+  FounderProject,
+  FounderWorkflow,
   GraphEdge,
   GraphNode,
   GroundedSource,
@@ -94,6 +96,8 @@ function ensureStore(): JournalStoreState {
     const raw = fs.readFileSync(STORE_PATH, 'utf8');
     const parsed = JSON.parse(raw) as Partial<JournalStoreState>;
     return {
+      founderProjects: Array.isArray(parsed.founderProjects) ? parsed.founderProjects : [],
+      founderWorkflows: Array.isArray(parsed.founderWorkflows) ? parsed.founderWorkflows : [],
       articles: Array.isArray(parsed.articles) ? parsed.articles : INITIAL_STORE_STATE.articles,
       articleRevisions: Array.isArray(parsed.articleRevisions) ? parsed.articleRevisions : [],
       journeyLogs: Array.isArray(parsed.journeyLogs)
@@ -627,6 +631,71 @@ ${items}
   // =========================================================================
   // JUAN'S DAILY JOURNEY & AI REAL-WORLD MANHATTAN GROUNDING
   // =========================================================================
+  // Founder Desk: authenticated, local-only; never calls a provider or a publication route.
+  const privateText = (value: unknown, limit: number) =>
+    typeof value === 'string' ? value.trim().slice(0, limit) : '';
+
+  app.post('/api/founder/notes', (req, res) => {
+    const rawNote = privateText(req.body?.text, 2200);
+    if (!rawNote) {
+      res.status(400).json({ error: 'Write something before saving your note.' });
+      return;
+    }
+    const now = new Date();
+    const date = typeof req.body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.date)
+      ? req.body.date : now.toISOString().slice(0, 10);
+    const entry: JourneyLogEntry = {
+      id: crypto.randomUUID(), date, timestamp: date, phase: 'Founder Desk',
+      rawNote, epistemic: 'DECLARED', energyMood: 'reflective', culturalFormMood: 'origin',
+      systemicTheme: 'Private note', location: '', boroughZone: '', coordinatesLabel: '',
+      encounteredOrg: '', manhattanRealWorldSignals: [], aiInsight: '', actionableNextMoves: [],
+      nextStep: '', manhattanConnection: '', groundedSources: [], attachedMediaIds: [], linkedNodeIds: [],
+    };
+    const store = ensureStore();
+    store.journeyLogs.unshift(entry);
+    saveStore(store);
+    res.status(201).json({ entry });
+  });
+
+  app.post('/api/founder/projects', (req, res) => {
+    const title = privateText(req.body?.title, 120);
+    if (!title) {
+      res.status(400).json({ error: 'Give the project a name.' });
+      return;
+    }
+    const store = ensureStore();
+    const projects = store.founderProjects ?? [];
+    const existing = projects.find((project) => project.title.toLowerCase() === title.toLowerCase());
+    if (existing) {
+      res.status(200).json({ project: existing });
+      return;
+    }
+    const project: FounderProject = {
+      id: crypto.randomUUID(), title, nextAction: privateText(req.body?.nextAction, 280),
+    };
+    store.founderProjects = [project, ...projects];
+    saveStore(store);
+    res.status(201).json({ project });
+  });
+
+  app.put('/api/founder/workflows/:noteId', (req, res) => {
+    const store = ensureStore();
+    const noteId = req.params.noteId;
+    const projectId = privateText(req.body?.projectId, 100);
+    if (!store.journeyLogs.some((entry) => entry.id === noteId && !entry.archivedAt && !entry.publishedAt)
+      || !store.founderProjects?.some((project) => project.id === projectId)) {
+      res.status(404).json({ error: 'Choose an active note and an existing project.' });
+      return;
+    }
+    const workflow: FounderWorkflow = {
+      noteId, projectId, title: privateText(req.body?.title, 140),
+      body: privateText(req.body?.body, 16000), updatedAt: new Date().toISOString(),
+    };
+    store.founderWorkflows = [workflow, ...(store.founderWorkflows ?? []).filter((item) => item.noteId !== noteId)];
+    saveStore(store);
+    res.json({ workflow });
+  });
+
   app.post('/api/journey', async (req, res) => {
     try {
       const {

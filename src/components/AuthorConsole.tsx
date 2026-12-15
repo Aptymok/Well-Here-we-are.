@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FounderDesk } from './FounderDesk';
 import {
   FileText,
   Film,
@@ -28,7 +29,7 @@ interface AuthorConsoleProps {
   onRefreshState: (next: JournalStoreState) => void;
 }
 
-type ConsoleTab = 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
+type ConsoleTab = 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
 
 const CATEGORIES: ArticleDispatch['category'][] = [
   'Founder Chronicles',
@@ -81,7 +82,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   onExitConsole,
   onRefreshState,
 }) => {
-  const [tab, setTab] = useState<ConsoleTab>('dispatches');
+  const [tab, setTab] = useState<ConsoleTab>('founder');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -595,6 +596,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
       {/* Console Tab Bar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] pb-4">
         {[
+          { id: 'founder', label: 'Escritorio del fundador' },
           { id: 'dispatches', label: `Write & Edit Dispatches (${store.articles.length})` },
           { id: 'media', label: `Photos, Videos & Talks (${store.mediaArtifacts.length})` },
           { id: 'nodes', label: `Nodes & Links (${store.graphNodes.length})` },
@@ -621,6 +623,8 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
           );
         })}
       </div>
+
+      {tab === 'founder' && <FounderDesk store={store} refresh={reloadServerState} />}
 
       {statusMsg && (
         <div className="p-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--accent-verified)] text-xs text-[var(--accent-verified)]">
