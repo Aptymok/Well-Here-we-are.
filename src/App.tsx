@@ -348,7 +348,7 @@ export default function App() {
       {viewMode === 'console' ? (
         adminAuthenticated ? (
           <AuthorConsole
-            store={store}
+            store={privateStore}
             onExitConsole={handleAdminLogout}
             onRefreshState={setPrivateStore}
           />

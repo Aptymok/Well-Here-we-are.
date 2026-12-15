@@ -131,7 +131,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   const [edgeSource, setEdgeSource] = useState(store.graphNodes[0]?.id || '');
   const [edgeTarget, setEdgeTarget] = useState(store.graphNodes[1]?.id || '');
   const [edgeType, setEdgeType] = useState(EDGE_TYPES[0]);
-  const [edgeVerified, setEdgeVerified] = useState(true);
+  const [edgeVerified, setEdgeVerified] = useState(false);
   const [edgeNote, setEdgeNote] = useState('');
 
   // Journey Quick Logger in Console
@@ -566,6 +566,18 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
 
   return (
     <main className="max-w-[1360px] mx-auto px-4 sm:px-8 py-10 space-y-8">
+      <section className="relative overflow-hidden bg-stone-900 text-white">
+        <img src="/images/Designer%20(22).png" alt="" className="absolute inset-0 h-full w-full object-cover opacity-50" />
+        <div className="relative bg-gradient-to-r from-black/80 to-transparent p-8 sm:p-16">
+          <p className="text-xs uppercase tracking-[0.25em]">Private studio / Field journal</p>
+          <h1 className="font-display text-5xl sm:text-7xl mt-4">Well, here we are.</h1>
+          <p className="mt-4 text-xl max-w-xl">Life, work, ideas and the connections between them.</p>
+        </div>
+      </section>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {([['founder','Notes & projects',23],['command','Command center',24],['nodes','Connections',25]] as const).map(([id,label,n]) => <button key={id} type="button" onClick={()=>setTab(id)} className="group relative overflow-hidden text-left bg-stone-900 text-white aspect-[4/3]"><img src={'/images/Designer%20('+n+').png'} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover opacity-70 group-hover:opacity-90 transition-opacity"/><span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-4 text-xl">{label}</span></button>)}
+        <figure className="relative overflow-hidden aspect-[4/3]"><img src="/images/Designer%20(26).png" alt="Editorial artwork" loading="lazy" className="h-full w-full object-cover"/></figure>
+      </div>
       {/* Console Orientation Banner */}
       <section className="p-6 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2 max-w-3xl">
@@ -600,7 +612,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
           { id: 'founder', label: 'Escritorio del fundador' },
           { id: 'dispatches', label: `Write & Edit Dispatches (${store.articles.length})` },
           { id: 'media', label: `Photos, Videos & Talks (${store.mediaArtifacts.length})` },
-          { id: 'nodes', label: `Nodes & Links (${store.graphNodes.length})` },
+          { id: 'nodes', label: `Connections (${store.graphNodes.length})` },
           { id: 'journey', label: `Daily Journey Log (${store.journeyLogs.length})` },
           { id: 'revisions', label: `Revision History (${store.articleRevisions.length})` },
         ].map((item) => {
