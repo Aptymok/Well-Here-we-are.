@@ -236,3 +236,43 @@ export interface JournalStoreState {
   graphEdges: GraphEdge[];
   inquiries: Record<string, NodeInquiry[]>;
 }
+
+// Private founder command records: local declared decisions, not SFI canonical objects.
+export type ActionStatus = 'OPEN' | 'BLOCKED' | 'DONE' | 'DROPPED';
+export interface CommandAction {
+  id: string; title: string; projectId?: string; due?: string; status: ActionStatus;
+  blockedReason?: string; createdAt: string; updatedAt: string; closedAt?: string;
+}
+export interface CommandDecision {
+  id: string; title: string; rationale: string; actionId?: string; decidedAt: string; createdAt: string;
+}
+export const RETURN_MATCHES = ['PENDING', 'CONFIRMED', 'PARTIAL', 'CONTRADICTED'] as const;
+export type ReturnMatch = typeof RETURN_MATCHES[number];
+export interface CommandReturn {
+  id: string; subject: { kind: 'action' | 'decision'; id: string };
+  expected: string; observed: string; match: ReturnMatch; recordedAt: string;
+  // A founder's record of a contrast; never a canonical SFI RETURN.
+  epistemic: 'DECLARED';
+  supersedes?: string;
+}
+export const SFI_READ_TOOLS = [
+  'get_institution', 'get_epistemic_contract', 'get_public_world_state',
+  'search_concepts', 'search_methods', 'search_instruments', 'get_public_research',
+] as const;
+export type SfiReadTool = typeof SFI_READ_TOOLS[number];
+export type OperationStatus = 'RUNNING' | 'DONE' | 'FAILED' | 'BLOCKED' | 'INTERRUPTED';
+export interface CommandOperation {
+  id: string; tool: SfiReadTool; purpose: string; args: { q?: string; limit?: number; type?: string };
+  actor: 'founder'; status: OperationStatus; createdAt: string; endedAt?: string;
+  result?: { summary: string; httpStatus?: number; payload?: unknown; truncated: boolean; availability: 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN' };
+}
+export interface CommandState {
+  actions: CommandAction[]; decisions: CommandDecision[]; returns: CommandReturn[]; operations: CommandOperation[];
+}
+export interface ObserverSnapshot {
+  status: 'NOT_CONFIGURED' | 'AVAILABLE' | 'DEGRADED' | 'BLOCKED' | 'UNAVAILABLE';
+  retrievedAt: string; generatedAt?: string; source: string; summary: string;
+  agents: { id: string; name: string; status: string; layer: string; lastExecutedAt: string | null }[];
+  events: { eventId: string; eventName: string; epistemicClass: string; occurredAt: string | null; sourceId: string | null }[];
+  warnings: string[];
+}

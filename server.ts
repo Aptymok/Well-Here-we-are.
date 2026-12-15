@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 import { INITIAL_STORE_STATE } from './src/data/sfiSeedData.ts';
+import { registerCommandRoutes } from './server-command.ts';
 import type {
   AccessLayer,
   ArticleDispatch,
@@ -23,8 +24,9 @@ import type {
 } from './src/types.ts';
 
 const PORT = Number(process.env.PORT || 3000);
-const STORE_PATH = path.resolve(process.cwd(), 'data', 'sfi-store.json');
-const UPLOADS_DIR = path.resolve(process.cwd(), 'data', 'uploads');
+const DATA_DIR = path.resolve(process.env.JOURNAL_DATA_DIR || path.join(process.cwd(), 'data'));
+const STORE_PATH = path.join(DATA_DIR, 'sfi-store.json');
+const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 
 const adminLoginAttempts = new Map<string, { count: number; windowStartedAt: number }>();
 const publicInvestigationAttempts = new Map<string, { count: number; windowStartedAt: number }>();
@@ -459,7 +461,7 @@ ${items}
   // =========================================================================
   app.get('/api/state', (req, res) => {
     const store = ensureStore();
-    res.json(readAdminSession(req) ? store : publicJournalState(store));
+    res.json(readAdminSession(req) && req.query.view !== 'public' ? store : publicJournalState(store));
   });
 
   // =========================================================================
@@ -695,6 +697,8 @@ ${items}
     saveStore(store);
     res.json({ workflow });
   });
+
+  registerCommandRoutes(app, { dataDir: DATA_DIR, projectExists: (id) => (ensureStore().founderProjects ?? []).some(project => project.id === id) });
 
   app.post('/api/journey', async (req, res) => {
     try {

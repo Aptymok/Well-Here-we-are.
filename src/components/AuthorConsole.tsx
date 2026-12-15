@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { FounderDesk } from './FounderDesk';
+import { CommandCenter } from './CommandCenter';
 import {
   FileText,
   Film,
@@ -29,7 +30,7 @@ interface AuthorConsoleProps {
   onRefreshState: (next: JournalStoreState) => void;
 }
 
-type ConsoleTab = 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
+type ConsoleTab = 'command' | 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
 
 const CATEGORIES: ArticleDispatch['category'][] = [
   'Founder Chronicles',
@@ -82,7 +83,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   onExitConsole,
   onRefreshState,
 }) => {
-  const [tab, setTab] = useState<ConsoleTab>('founder');
+  const [tab, setTab] = useState<ConsoleTab>('command');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -572,11 +573,10 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
             Juan’s Editorial &amp; Evidence Studio Console
           </div>
           <h1 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
-            Author, link evidence, upload field media, and curate nodes
+            Founder's operating environment
           </h1>
           <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-            Everything published here feeds the Public Reader View—what any outside visitor sees
-            when arriving at your landing page, essays, journey chronicle, and evidence wall.
+            Private working environment. Only deliberately published content appears in the public reader.
           </p>
         </div>
 
@@ -596,6 +596,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
       {/* Console Tab Bar */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] pb-4">
         {[
+          { id: 'command', label: 'Command Center' },
           { id: 'founder', label: 'Escritorio del fundador' },
           { id: 'dispatches', label: `Write & Edit Dispatches (${store.articles.length})` },
           { id: 'media', label: `Photos, Videos & Talks (${store.mediaArtifacts.length})` },
@@ -624,6 +625,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
         })}
       </div>
 
+      {tab === 'command' && <CommandCenter store={store} />}
       {tab === 'founder' && <FounderDesk store={store} refresh={reloadServerState} />}
 
       {statusMsg && (

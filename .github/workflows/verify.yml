@@ -29,6 +29,9 @@ jobs:
       - name: Test founder workflow
         run: bun run test:founder
 
+      - name: Test private command center
+        run: bun run test:command
+
       - name: Type-check
         run: bun run lint
 

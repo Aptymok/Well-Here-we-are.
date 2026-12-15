@@ -26,10 +26,12 @@ const ERA_OPTIONS: Array<{ id: TemporalEra; label: string }> = [
 ];
 
 export default function App() {
-  const [store, setStore] = useState<JournalStoreState>(INITIAL_STORE_STATE);
+  const [publicStore, setStore] = useState<JournalStoreState>(INITIAL_STORE_STATE);
+  const [privateStore, setPrivateStore] = useState<JournalStoreState>(INITIAL_STORE_STATE);
   const [viewMode, setViewMode] = useState<'reader' | 'console'>('reader');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
+  const store = viewMode === 'console' && adminAuthenticated ? privateStore : publicStore;
   const [adminPassword, setAdminPassword] = useState('');
   const [adminAuthError, setAdminAuthError] = useState('');
   const [adminAuthLoading, setAdminAuthLoading] = useState(false);
@@ -67,7 +69,14 @@ export default function App() {
     let cancelled = false;
     fetch('/api/admin/session')
       .then((res) => (res.ok ? res.json() : { authenticated: false }))
-      .then((data: { authenticated?: boolean }) => { if (!cancelled) setAdminAuthenticated(data.authenticated === true); })
+      .then(async (data: { authenticated?: boolean }) => {
+        if (data.authenticated === true) {
+          const response = await fetch('/api/state', {cache:'no-store'});
+          if (!response.ok) throw Error('Unable to load private state');
+          const next = await response.json() as JournalStoreState;
+          if (!cancelled) { setPrivateStore(next); setAdminAuthenticated(true); }
+        } else if (!cancelled) { setPrivateStore(INITIAL_STORE_STATE); setAdminAuthenticated(false); }
+      })
       .catch(() => { if (!cancelled) setAdminAuthenticated(false); });
     return () => { cancelled = true; };
   }, [viewMode]);
@@ -80,10 +89,11 @@ export default function App() {
       const response = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: adminPassword }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to sign in.');
-      setAdminAuthenticated(true);
       setAdminPassword('');
-      const stateResponse = await fetch('/api/state');
-      if (stateResponse.ok) setStore(await stateResponse.json() as JournalStoreState);
+      const stateResponse = await fetch('/api/state', {cache:'no-store'});
+      if (!stateResponse.ok) throw Error('Unable to load private state');
+      setPrivateStore(await stateResponse.json() as JournalStoreState);
+      setAdminAuthenticated(true);
     } catch (error) {
       setAdminAuthError(error instanceof Error ? error.message : 'Unable to sign in.');
     } finally {
@@ -94,12 +104,15 @@ export default function App() {
   const handleAdminLogout = async () => {
     await fetch('/api/admin/logout', { method: 'POST' });
     setAdminAuthenticated(false);
+    setPrivateStore(INITIAL_STORE_STATE);
     setViewMode('reader');
+    const response = await fetch('/api/state?view=public', {cache:'no-store'});
+    if (response.ok) setStore(await response.json() as JournalStoreState);
   };
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/state')
+    fetch('/api/state?view=public', {cache:'no-store'})
       .then((res) => (res.ok ? res.json() : null))
       .then((data: JournalStoreState | null) => {
         if (!cancelled && data && Array.isArray(data.articles)) {
@@ -112,7 +125,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [viewMode]);
 
   const handlePublishArticle = (article: ArticleDispatch) => {
     setStore((prev) => ({
@@ -337,7 +350,7 @@ export default function App() {
           <AuthorConsole
             store={store}
             onExitConsole={handleAdminLogout}
-            onRefreshState={setStore}
+            onRefreshState={setPrivateStore}
           />
         ) : (
           <main className="max-w-md mx-auto px-6 py-24">

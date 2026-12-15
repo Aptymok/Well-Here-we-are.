@@ -57,3 +57,14 @@ The current server stores its journal state and uploaded files in the local `dat
 ## Editorial integrity
 
 The initial store is intentionally empty. The site does not preload invented articles, journey records, investigations, or evidence graph nodes. Editorial illustrations are labelled as illustrations, not documentary evidence.
+
+
+## Founder Command Center
+
+Open the authenticated Author Console. The **Command Center** tab reuses the current journal, project and evidence records and adds a private action / decision / contrast archive. The diagram is a derived visualization, not mathematical or physical field measurement. A personal contrast is DECLARED, not a canonical institutional RETURN.
+
+- Create and close actions, link them to an existing project, register decisions and retain successive contrasts without replacing the original expectation.
+- Public SFI queries use a fixed, server-side allowlist of non-mutating tools on the existing public MCP gateway. Explicitly entered public search terms are sent; private purpose, notes, drafts, decisions, and relationship records are never sent automatically. A fulfilled retrieval does not certify its contents. Failed, blocked and interrupted reads remain distinct.
+- The optional Agentic Observatory reads SFI's canonical Cognitive Runtime projection at `GET /api/external/v1/cognitive-runtime` with an existing dedicated `observe` credential supplied on the server through `SFI_OBSERVER_TOKEN`. It shows instrument-reported agent status, last execution, and recent event metadata, not hidden reasoning or raw payloads. It does not launch agents, grant new authority, or persist institutional telemetry. Dot execution remains conditional on its own already-authorized SFI capability and observable receipts.
+- Data is saved in the private `command-store.json` in the same data directory as the journal. It does not cross the public bridge. `JOURNAL_DATA_DIR` optionally points to an absolute persistent volume; the default is the existing local `data/`. Single-process deployment only until a shared transactional storage adapter is implemented. Production durability requires the host's persistent volume, backups, and restore verification. Never use this repository to store real personal records.
+- Run `bun run test:command` and `bun run test:founder`. These exercise fictional local data and a local HTTP fixture for the SFI protocol, **not** SFI production. No new SFI permissions, kernel or canon changes are included.
