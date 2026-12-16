@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { AgentStudio } from './AgentStudio';
 import { FounderDesk } from './FounderDesk';
 import { CommandCenter } from './CommandCenter';
+import { PHASES } from '../lib/manhattanRhythm';
+import type { GenerativeCulturalTheme } from '../types';
+import { Compass, Activity, Network, Bot, BookOpen, History, ArrowUpRight, NotebookPen } from 'lucide-react';
 import {
   FileText,
   Film,
@@ -27,6 +30,7 @@ import type {
 
 interface AuthorConsoleProps {
   store: JournalStoreState;
+  theme: GenerativeCulturalTheme;
   onExitConsole: () => void;
   onRefreshState: (next: JournalStoreState) => void;
 }
@@ -81,6 +85,7 @@ const EDGE_TYPES = [
 
 export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   store,
+  theme,
   onExitConsole,
   onRefreshState,
 }) => {
@@ -566,78 +571,34 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   };
 
   return (
-    <main className="max-w-[1360px] mx-auto px-4 sm:px-8 py-10 space-y-8">
-      <section className="relative overflow-hidden bg-stone-900 text-white">
-        <img src="/images/Designer%20(22).png" alt="" className="absolute inset-0 h-full w-full object-cover opacity-50" />
-        <div className="relative bg-gradient-to-r from-black/80 to-transparent p-8 sm:p-16">
-          <p className="text-xs uppercase tracking-[0.25em]">Private studio / Field journal</p>
-          <h1 className="font-display text-5xl sm:text-7xl mt-4">Well, here we are.</h1>
-          <p className="mt-4 text-xl max-w-xl">Life, work, ideas and the connections between them.</p>
+    <main className="well-console max-w-[1360px] mx-auto px-4 sm:px-8 py-8 space-y-6" data-layout={theme.layoutPattern} style={{'--well-body-leading':theme.bodyLeading} as React.CSSProperties}>
+      <section className="well-console-cover well-frame">
+        <img key={theme.era} src={PHASES[theme.era].image} alt="" className="well-console-bg" />
+        <div className="well-console-cover-content">
+          <div className="well-meta">WELL / Author console · Private</div>
+          <h1 style={{letterSpacing:theme.headlineTracking,fontStyle:theme.headlineStyle}}>Founder’s operating environment</h1>
+          <p>Life, work, decisions, evidence and the connections between them.</p>
+          <button type="button" onClick={onExitConsole} className="well-console-exit">Public reader <ArrowUpRight size={15}/></button>
         </div>
+        <div className="well-meta well-console-caption">{PHASES[theme.era].caption} · Editorial artwork</div>
       </section>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {([['founder','Notes & projects',23],['command','Command center',24],['nodes','Connections',25],['agents','Agents / Manhattan',26]] as const).map(([id,label,n]) => <button key={id} type="button" onClick={()=>setTab(id)} className="group relative overflow-hidden text-left bg-stone-900 text-white aspect-[4/3]"><img src={'/images/Designer%20('+n+').png'} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover opacity-70 group-hover:opacity-90 transition-opacity"/><span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-4 text-xl">{label}</span></button>)}
-        <figure className="relative overflow-hidden aspect-[4/3]"><img src="/images/Designer%20(26).png" alt="Editorial artwork" loading="lazy" className="h-full w-full object-cover"/></figure>
-      </div>
-      {/* Console Orientation Banner */}
-      <section className="p-6 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="space-y-2 max-w-3xl">
-          <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--accent-primary)]">
-            Juan’s Editorial &amp; Evidence Studio Console
-          </div>
-          <h1 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
-            Founder's operating environment
-          </h1>
-          <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-            Private working environment. Only deliberately published content appears in the public reader.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onExitConsole}
-          className="px-5 py-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
-          style={{
-            backgroundColor: 'var(--accent-primary)',
-            color: 'var(--accent-primary-ink)',
-          }}
-        >
-          View Public Site (Reader View)
-        </button>
-      </section>
-
-      {/* Console Tab Bar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border-hairline)] pb-4">
-        {[
-          { id: 'agents', label: 'Agents / Manhattan' },
-          { id: 'command', label: 'Command Center' },
-          { id: 'founder', label: 'Escritorio del fundador' },
-          { id: 'dispatches', label: `Write & Edit Dispatches (${store.articles.length})` },
-          { id: 'media', label: `Photos, Videos & Talks (${store.mediaArtifacts.length})` },
-          { id: 'nodes', label: `Connections (${store.graphNodes.length})` },
-          { id: 'journey', label: `Daily Journey Log (${store.journeyLogs.length})` },
-          { id: 'revisions', label: `Revision History (${store.articleRevisions.length})` },
-        ].map((item) => {
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                clearAlerts();
-                setTab(item.id as ConsoleTab);
-              }}
-              className={`px-4 py-2 rounded-lg text-xs font-medium transition cursor-pointer whitespace-nowrap ${
-                active
-                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
-                  : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-ink)]'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
+      <nav className="well-artifact-grid" aria-label="Founder tools">
+        {([
+          {id:'command',label:'Command Center',description:'Actions, decisions & RETURN',icon:Activity,image:22,tag:'Operate'},
+          {id:'founder',label:'Founder Desk',description:'Private notes & projects',icon:NotebookPen,image:21,tag:'Create'},
+          {id:'nodes',label:'Connections',description:store.graphNodes.length+' evidence nodes',icon:Network,image:23,tag:'Connect'},
+          {id:'agents',label:'Agents / Manhattan',description:'Research & agent operations',icon:Bot,image:24,tag:'Observe'},
+          {id:'dispatches',label:'Dispatches',description:store.articles.length+' published articles',icon:BookOpen,tag:'Write'},
+          {id:'media',label:'Media archive',description:store.mediaArtifacts.length+' artifacts',icon:ImageIcon,tag:'Collect'},
+          {id:'journey',label:'Journey log',description:store.journeyLogs.length+' records',icon:Compass,tag:'Record'},
+          {id:'revisions',label:'Revision history',description:store.articleRevisions.length+' revisions',icon:History,tag:'Trace'},
+        ] as const).map(item=>{const Icon=item.icon;return <button key={item.id} type="button" aria-pressed={tab===item.id} onClick={()=>{clearAlerts();setTab(item.id);}} className={'well-artifact '+(tab===item.id?'active':'')+('image' in item?' illustrated':'')}>
+          {'image' in item&&<img src={'/images/Designer%20('+item.image+').png'} alt="" loading="lazy"/>}
+          <span className="well-artifact-top"><Icon size={21} aria-hidden="true"/><span className="well-meta">{item.tag}</span><ArrowUpRight size={16} aria-hidden="true"/></span>
+          <span className="well-artifact-label">{item.label}</span><span className="well-artifact-detail">{item.description}</span>
+          {tab===item.id&&<span className="well-artifact-current">Open</span>}
+        </button>})}
+      </nav>
 
       {tab === 'agents' && <AgentStudio refresh={reloadServerState} />}
       {tab === 'command' && <CommandCenter store={store} />}

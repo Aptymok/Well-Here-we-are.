@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { ExternalLink, Globe, Search, Sparkles } from 'lucide-react';
 import type { OrganizationInvestigation } from '../types';
+import { aqiColor } from '../lib/manhattanRhythm';
+import type { AirQuality } from '../lib/manhattanRhythm';
 
 interface ManhattanInvestigationsDashboardProps {
   investigations: OrganizationInvestigation[];
+  air?: AirQuality|null;
   onAddInvestigation: (inv: OrganizationInvestigation) => void;
 }
 
@@ -19,7 +22,8 @@ const MANHATTAN_DISTRICTS = [
 
 export const ManhattanInvestigationsDashboard: React.FC<
   ManhattanInvestigationsDashboardProps
-> = ({ investigations, onAddInvestigation }) => {
+> = ({ investigations, onAddInvestigation, air }) => {
+  const [mapLayer,setMapLayer]=useState<'records'|'air'>('records');
   const [selectedId, setSelectedId] = useState<string>(investigations[0]?.id || '');
   const [orgInput, setOrgInput] = useState('');
   const [challengeInput, setChallengeInput] = useState('');
@@ -190,16 +194,23 @@ export const ManhattanInvestigationsDashboard: React.FC<
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left List + Spatial Map (4 Cols) */}
         <div className="lg:col-span-4 space-y-4">
-          {/* Minimal Manhattan Island Coordinate Locator */}
-          <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)]">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] mb-2">
-              Manhattan Spatial Index
+          <div className="well-map well-frame">
+            <div className="well-meta">Manhattan spatial index</div>
+            <div className="well-map-controls" role="group" aria-label="Map layer">
+              <button type="button" aria-pressed={mapLayer==='records'} onClick={()=>setMapLayer('records')}>Inquiry locations</button>
+              <button type="button" aria-pressed={mapLayer==='air'} onClick={()=>setMapLayer('air')}>Air quality</button>
             </div>
-            <svg viewBox="0 0 280 120" className="w-full h-auto block">
+            <figure className="well-map-figure">
+              <img src="/images/Designer%20(22).png" alt="Editorial aerial illustration of Manhattan" loading="lazy"/>
+              <div className="well-map-overlay">
+                {mapLayer==='air'?<div className="well-map-reading"><span className="well-meta">Regional model</span><strong style={{color:air?aqiColor(air.aqi):undefined}}>{air?'US AQI '+air.aqi:'No data'}</strong>{air?.pm25!=null&&<span>PM₂.₅ {air.pm25.toFixed(1)} µg/m³</span>}</div>:<div className="well-map-reading"><span className="well-meta">Inquiry records</span><strong>{investigations.length}</strong><span>{investigations.length?'Select a dossier below':'No inquiry records here'}</span></div>}
+              </div>
+            </figure>
+            {mapLayer==='records'&&<svg viewBox="0 0 280 120" className="well-map-schematic" aria-label="Schematic location of inquiry records">
               <path
                 d="M 28 96 L 56 76 L 128 54 L 204 28 L 252 16 L 260 28 L 214 48 L 146 74 L 64 106 Z"
-                fill="var(--bg-elevated)"
-                stroke="var(--border-strong)"
+                fill="var(--well-map-land)"
+                stroke="var(--well-gold)"
                 strokeWidth="1.2"
               />
               {investigations.map((inv) => {
@@ -216,14 +227,15 @@ export const ManhattanInvestigationsDashboard: React.FC<
                       cx={cx}
                       cy={cy}
                       r={active ? 6.5 : 4.5}
-                      fill={active ? 'var(--accent-primary)' : 'var(--accent-secondary)'}
+                      fill={active ? 'var(--well-gold)' : 'var(--well-map-marker)'}
                       stroke="var(--bg-elevated)"
                       strokeWidth="1.5"
                     />
                   </g>
                 );
               })}
-            </svg>
+            </svg>}
+            <p className="well-map-caption">{mapLayer==='air'?'Open-Meteo / CAMS estimates a single regional grid cell at central Manhattan. Not a street-level pollution map or a sensor reading.':'Editorial aerial illustration and schematic index of stored inquiry coordinates; not a georeferenced map.'}</p>
           </div>
 
           <div className="space-y-2.5">

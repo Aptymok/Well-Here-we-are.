@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { INITIAL_STORE_STATE } from './data/sfiSeedData';
-import { buildGenerativeTheme, detectManhattanEra } from './lib/generativeCulture';
+import { buildGenerativeTheme } from './lib/generativeCulture';
+import { ManhattanRhythm, useManhattanRhythm } from './components/ManhattanRhythm';
+import { PublicChronicle } from './components/PublicChronicle';
 import { ManhattanCulturalPlate } from './components/ManhattanCulturalPlate';
 import { JournalSection } from './components/JournalSection';
 import { JuanJourneySection } from './components/JuanJourneySection';
@@ -18,24 +20,21 @@ import type {
   TypographyStyleMood,
 } from './types';
 
-const ERA_OPTIONS: Array<{ id: TemporalEra; label: string }> = [
-  { id: 'dawn', label: 'Dawn Limestone' },
-  { id: 'day', label: 'Daylight Broadsheet' },
-  { id: 'dusk', label: 'Golden Ochre' },
-  { id: 'night', label: 'Nocturnal Salon' },
-];
-
 export default function App() {
   const [publicStore, setStore] = useState<JournalStoreState>(INITIAL_STORE_STATE);
+  const [publicAvailability,setPublicAvailability]=useState<'loading'|'available'|'unavailable'>('loading');
   const [privateStore, setPrivateStore] = useState<JournalStoreState>(INITIAL_STORE_STATE);
   const [viewMode, setViewMode] = useState<'reader' | 'console'>('reader');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [adminAuthenticated, setAdminAuthenticated] = useState(false);
   const store = viewMode === 'console' && adminAuthenticated ? privateStore : publicStore;
+  const orderedArticles=useMemo(()=>[...store.articles].sort((a,b)=>String(b.publishedAt||'').localeCompare(String(a.publishedAt||''))),[store.articles]);
+  const orderedJourney=useMemo(()=>[...store.journeyLogs].sort((a,b)=>String(a.publishedAt||a.date||'').localeCompare(String(b.publishedAt||b.date||''))),[store.journeyLogs]);
   const [adminPassword, setAdminPassword] = useState('');
   const [adminAuthError, setAdminAuthError] = useState('');
   const [adminAuthLoading, setAdminAuthLoading] = useState(false);
-  const [era, setEra] = useState<TemporalEra>(() => detectManhattanEra());
+  const rhythm=useManhattanRhythm();
+  const [era, setEra] = useState<TemporalEra>(rhythm.liveEra);
   const [autoEra, setAutoEra] = useState(true);
   const [typographyOverride, setTypographyOverride] =
     useState<TypographyStyleMood | null>(null);
@@ -57,12 +56,11 @@ export default function App() {
   }, [era]);
 
   useEffect(() => {
-    if (!autoEra) return;
-    const interval = setInterval(() => {
-      setEra(detectManhattanEra());
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [autoEra]);
+    if(autoEra)setEra(rhythm.liveEra);
+  }, [autoEra,rhythm.liveEra]);
+
+  const selectEra=(phase:TemporalEra)=>{setAutoEra(false);setEra(phase);};
+  const followManhattan=()=>{setAutoEra(true);setTypographyOverride(null);setLayoutOverride(null);setEra(rhythm.liveEra);};
 
   useEffect(() => {
     if (viewMode !== 'console') return;
@@ -107,7 +105,7 @@ export default function App() {
     setPrivateStore(INITIAL_STORE_STATE);
     setViewMode('reader');
     const response = await fetch('/api/state?view=public', {cache:'no-store'});
-    if (response.ok) setStore(await response.json() as JournalStoreState);
+    if (response.ok) {setStore(await response.json() as JournalStoreState);setPublicAvailability('available');}else setPublicAvailability('unavailable');
   };
 
   useEffect(() => {
@@ -116,12 +114,10 @@ export default function App() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: JournalStoreState | null) => {
         if (!cancelled && data && Array.isArray(data.articles)) {
-          setStore(data);
-        }
+          setStore(data);setPublicAvailability('available');
+        } else if(!cancelled)setPublicAvailability('unavailable');
       })
-      .catch(() => {
-        // Seed state remains active if offline
-      });
+      .catch(() => {if(!cancelled)setPublicAvailability('unavailable');});
     return () => {
       cancelled = true;
     };
@@ -159,9 +155,9 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-ink)]">
+    <div className="well-app min-h-screen bg-[var(--bg-canvas)] text-[var(--text-ink)]" data-view={viewMode}>
       {/* 3-Zone Top Bar About this journal */}
-      <header className="sticky top-0 z-40 bg-[var(--bg-canvas)]/95 backdrop-blur-sm border-b border-[var(--border-hairline)]">
+      <header className="well-masthead sticky top-0 z-40 backdrop-blur-sm border-b border-[var(--border-hairline)]">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-2 xl:gap-8">
           <a
             href="#plate-section"
@@ -175,6 +171,7 @@ export default function App() {
             aria-label="Primary navigation"
             className="hidden xl:flex items-center gap-6 text-sm font-medium text-[var(--text-secondary)]"
           >
+            <a href="#chronicle-section" onClick={()=>setViewMode('reader')} className="hover:underline underline-offset-4 whitespace-nowrap">Chronology</a>
             <a
               href="#life-section"
               onClick={() => setViewMode('reader')}
@@ -249,6 +246,7 @@ export default function App() {
       {mobileMenuOpen && viewMode === 'reader' && (
         <nav id="mobile-journal-navigation" aria-label="Mobile navigation" className="xl:hidden border-b border-[var(--border-hairline)] bg-white px-5 py-4 grid grid-cols-2 gap-3 text-sm">
           {[
+            ['Chronology', '#chronicle-section'],
             ['The Life', '#life-section'],
             ['The Work', '#investigations-section'],
             ['The Experiments', '#experiments-section'],
@@ -263,97 +261,22 @@ export default function App() {
         </nav>
       )}
 
-      {viewMode === 'console' && (
-        <>
-          {/* Living Cultural Atmosphere Bar (shifts palette, typography mood & layout pattern) */}
-        <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="text-[var(--text-secondary)]">
-              {'Juan’s Studio Console · Write dispatches, upload photos/videos/talks, and edit graph nodes'}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div
-                className="flex flex-wrap items-center gap-1"
-                role="group"
-                aria-label="Cultural light phase"
-              >
-                {ERA_OPTIONS.map((opt) => {
-                  const active = era === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setAutoEra(false);
-                        setEra(opt.id);
-                      }}
-                      className={`px-2.5 py-1 rounded text-[11px] transition cursor-pointer whitespace-nowrap ${
-                        active
-                          ? 'bg-[var(--bg-elevated)] text-[var(--text-ink)] border border-[var(--accent-primary)] font-medium'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <select
-                aria-label="Layout cadence"
-                value={generativeTheme.layoutPattern}
-                onChange={(e) => setLayoutOverride(e.target.value as LayoutPatternMood)}
-                className="px-2 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-ink)]"
-              >
-                <option value="asymmetric">Cadence: Monograph</option>
-                <option value="broadsheet">Cadence: Broadsheet</option>
-                <option value="gallery">Cadence: Gallery</option>
-              </select>
-
-              <select
-                aria-label="Typography mood"
-                value={generativeTheme.typographyMood}
-                onChange={(e) => setTypographyOverride(e.target.value as TypographyStyleMood)}
-                className="px-2 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-ink)]"
-              >
-                <option value="monograph">Type: Upright Serif</option>
-                <option value="gazette">Type: Gazette</option>
-                <option value="salon">Type: Italic Salon</option>
-                <option value="notebook">Type: Notebook</option>
-              </select>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setAutoEra(true);
-                  setTypographyOverride(null);
-                  setLayoutOverride(null);
-                  setEra(detectManhattanEra());
-                }}
-                className={`px-2 py-1 rounded font-mono text-[10px] transition cursor-pointer whitespace-nowrap ${
-                  autoEra && !typographyOverride && !layoutOverride
-                    ? 'text-[var(--accent-verified)] underline underline-offset-4'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
-                }`}
-              >
-                Auto NYC Rhythm
-              </button>
-            </div>
-          </div>
-        </div>
-        </>
-      )}
+      <div className="well-status-wrap"><ManhattanRhythm rhythm={rhythm} era={era} autoEra={autoEra} onSelect={selectEra} onAuto={followManhattan}/></div>
+      {viewMode==='console'&&<div className="well-cadence">
+        <label>Layout <select aria-label="Layout cadence" value={generativeTheme.layoutPattern} onChange={e=>setLayoutOverride(e.target.value as LayoutPatternMood)}><option value="asymmetric">Monograph</option><option value="broadsheet">Broadsheet</option><option value="gallery">Gallery</option></select></label>
+        <label>Typography <select aria-label="Typography mood" value={generativeTheme.typographyMood} onChange={e=>setTypographyOverride(e.target.value as TypographyStyleMood)}><option value="monograph">Upright serif</option><option value="gazette">Gazette</option><option value="salon">Salon</option><option value="notebook">Notebook</option></select></label>
+      </div>}
 
       {viewMode === 'console' ? (
         adminAuthenticated ? (
           <AuthorConsole
             store={privateStore}
+            theme={generativeTheme}
             onExitConsole={handleAdminLogout}
             onRefreshState={setPrivateStore}
           />
         ) : (
-          <main className="max-w-md mx-auto px-6 py-24">
+          <main className="well-login max-w-md mx-auto px-6 py-24">
             <form onSubmit={handleAdminLogin} className="border border-[var(--border-hairline)] bg-white p-8 space-y-5">
               <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-muted)]">Private access</div>
               <h1 className="font-display text-3xl text-[var(--text-ink)]">Author Console</h1>
@@ -365,21 +288,23 @@ export default function App() {
           </main>
         )
       ) : (
-        <main className="max-w-[1360px] mx-auto px-4 sm:px-8">
+        <main className="well-reader max-w-[1360px] mx-auto px-4 sm:px-8">
           <ManhattanCulturalPlate
             theme={generativeTheme}
             journeyCount={store.journeyLogs.length}
             investigationCount={store.investigations.length}
           />
 
+          <PublicChronicle store={publicStore} availability={publicAvailability}/>
           <JuanJourneySection
-            logs={store.journeyLogs}
+            logs={orderedJourney}
             mediaArtifacts={store.mediaArtifacts}
             onAddLog={handleAddJourneyLog}
           />
 
           <ManhattanInvestigationsDashboard
             investigations={store.investigations}
+            air={rhythm.air}
             onAddInvestigation={handleAddInvestigation}
           />
 
@@ -418,7 +343,7 @@ export default function App() {
           </section>
 
           <JournalSection
-            articles={store.articles}
+            articles={orderedArticles}
             onPublishArticle={handlePublishArticle}
           />
 
