@@ -22,7 +22,23 @@ assert.equal((await invoke('GET','/api/agents/cron',{},h)).payload.status,'CANDI
 assert.equal((await invoke('GET','/api/agents/cron',{},h)).payload.status,'CANDIDATE');assert.equal(calls,2);
 fail=true;assert.equal((await invoke('POST','/api/agents/run',{id:'d52417fe-9e9a-4f2e-a035-5eea37c458ed',role:'curator',brief:'test',consent:true})).payload.run.status,'FAILED');
 configured=false;assert.equal((await invoke('POST','/api/agents/run',{id:'d52417fe-9e9a-4f2e-a035-5eea37c458ee',role:'curator',brief:'test',consent:true})).payload.run.status,'BLOCKED');
-assert.equal(data.runs,undefined);assert.equal(data.agentDesk.runs.length,4);console.log('PASS: consent, candidate receipt, idempotency, review, scheduler authentication, opt-in, daily deduplication, provider failure, missing credential');
+const beforePublic=calls;
+const onDemand=await invoke('POST','/api/agents/observe-manhattan',{id:'d52417fe-9e9a-4f2e-a035-5eea37c458ef'});
+assert.equal(onDemand.payload.run.status,'CANDIDATE');
+assert.equal(onDemand.payload.existing,true);
+assert.equal(calls,beforePublic);
+assert.equal((await invoke('POST','/api/agents/observe-manhattan',{id})).status,409);
+assert.equal((await invoke('POST','/api/agents/observe-manhattan',{})).status,400);
+// Fresh archive, no provider and no scheduled authorization: on-demand works.
+data={actions:[],decisions:[],returns:[],operations:[]};
+const freshPublic=await invoke('POST','/api/agents/observe-manhattan',{id:'d52417fe-9e9a-4f2e-a035-5eea37c458ef'});
+assert.equal(freshPublic.payload.run.status,'CANDIDATE');
+assert.equal(freshPublic.payload.run.origin,'on-demand');
+assert.equal(data.agentDesk.enabled,false);
+assert.equal(calls,beforePublic+1);
+assert.equal((await invoke('POST','/api/agents/observe-manhattan',{id:'d52417fe-9e9a-4f2e-a035-5eea37c458ea'})).payload.existing,true);
+assert.equal(calls,beforePublic+1);
+assert.equal(data.runs,undefined);assert.equal(data.agentDesk.runs.length,1);console.log('PASS: consent, candidate receipt, idempotency, review, scheduler authentication, opt-in, daily deduplication, provider failure, missing credential');
 
 
 let observedUrl;
