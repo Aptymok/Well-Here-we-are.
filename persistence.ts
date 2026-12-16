@@ -42,9 +42,11 @@ export class Archive {
     if(!version||version.key!==key)throw Error('Archive must be read before write.');
     const body=JSON.stringify(value,null,2);
     if(this.sql){
+      // postgres.js serializes JSON parameters. Pass the normalized object, not an already serialized string.
+      const json=this.sql.json(JSON.parse(body));
       const rows=version.revision===null
-        ? await this.sql`insert into wha_archive(name,body) values (${key},${body}::jsonb) on conflict do nothing returning revision`
-        : await this.sql`update wha_archive set body=${body}::jsonb, revision=revision+1, updated_at=now() where name=${key} and revision=${version.revision}::bigint returning revision`;
+        ? await this.sql`insert into wha_archive(name,body) values (${key},${json}::jsonb) on conflict do nothing returning revision`
+        : await this.sql`update wha_archive set body=${json}::jsonb, revision=revision+1, updated_at=now() where name=${key} and revision=${version.revision}::bigint returning revision`;
       if(rows.length!==1)throw new WriteConflict();
       this.versions.set(value,{key,revision:String(rows[0].revision)});
     }else{
