@@ -395,23 +395,74 @@ ${items}
     res.json({ authenticated: false });
   });
 
-  // Stateless MCP transport; dedicated bearer credential, no administrative session bypass.
+
+  // OAuth resource discovery: tells ChatGPT which authorization server governs this endpoint.
+  const mcpResource = 'https://well-here-we-are-systemfrictioninstitute.vercel.app/api/mcp';
+  const supabaseIssuer = 'https://zmeiyplepsnsawrpsdyy.supabase.co/auth/v1';
+  const mcpMetadataUrl = 'https://well-here-we-are-systemfrictioninstitute.vercel.app/.well-known/oauth-protected-resource';
+  app.get('/.well-known/oauth-protected-resource', (_req,res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      resource: mcpResource,
+      authorization_servers: [supabaseIssuer],
+      scopes_supported: ['email', 'profile'],
+      resource_documentation: 'https://well-here-we-are-systemfrictioninstitute.vercel.app/mcp-setup'
+    });
+  });
+
+  // Authenticate a user OAuth token online with Supabase and require a verified,
+  // explicitly allowlisted founder identity. A valid token alone is not authority.
+  async function verifyMcpOAuth(req:express.Request):Promise<boolean>{
+    const allowedEmail=(process.env.WHA_MCP_ALLOWED_EMAIL||'').trim().toLowerCase();
+    const apiKey=process.env.SUPABASE_PUBLISHABLE_KEY||'';
+    const bearer=String(req.headers.authorization||'');
+    if(!allowedEmail || !apiKey || !/^Bearer [A-Za-z0-9._~-]+$/.test(bearer)) return false;
+    const token=bearer.slice(7);
+    try{
+      const response=await fetch('https://zmeiyplepsnsawrpsdyy.supabase.co/auth/v1/user',{
+        headers:{'apikey':apiKey,authorization:'Bearer '+token},
+        signal:AbortSignal.timeout(7000)
+      });
+      if(!response.ok)return false;
+      const user=await response.json() as {id?:string,email?:string,email_confirmed_at?:string};
+      if(!user.id||!user.email_confirmed_at||user.email?.toLowerCase()!==allowedEmail)return false;
+      // Claims below are inspected ONLY after the Auth server has verified the token.
+      const segments=token.split('.');
+      if(segments.length!==3)return false;
+      const claims=JSON.parse(Buffer.from(segments[1],'base64url').toString('utf8')) as
+        {sub?:string,iss?:string,exp?:number,role?:string,client_id?:string,aud?:string|string[],scope?:string};
+      if(claims.sub!==user.id||claims.iss!==supabaseIssuer||claims.role!=='authenticated'
+        ||typeof claims.exp!=='number'||claims.exp<=Date.now()/1000)return false;
+      // First-party login tokens do not carry the required OAuth client identity.
+      if(typeof claims.client_id!=='string'||claims.client_id.length<4)return false;
+      const allowedClient=(process.env.WHA_MCP_OAUTH_CLIENT_ID||'').trim();
+      if(!allowedClient||claims.client_id!==allowedClient)return false;
+      const audience=Array.isArray(claims.aud)?claims.aud:[claims.aud];
+      if(!audience.includes('authenticated')&&!audience.includes(mcpResource))return false;
+      return true;
+    }catch{return false;}
+  }
+
+  // Stateless Streamable HTTP MCP; only public reads and private review proposals.
   app.post('/api/mcp', async (req,res) => {
     res.setHeader('Cache-Control','no-store');
-    const secret=process.env.WHA_MCP_TOKEN||'';
-    const supplied=String(req.headers.authorization||'');
-    const a=Buffer.from(supplied),b=Buffer.from('Bearer '+secret);
-    if(secret.length<32||a.length!==b.length||!crypto.timingSafeEqual(a,b)){res.status(401).json({error:'Unauthorized'});return;}
+    res.setHeader('Vary','Authorization');
+    if(!await verifyMcpOAuth(req)){
+      res.setHeader('WWW-Authenticate','Bearer resource_metadata="'+mcpMetadataUrl+'"');
+      res.status(401).json({error:'OAuth authorization required'});return;
+    }
     const m=req.body;
-    if(!m||m.jsonrpc!=='2.0'||typeof m.method!=='string'){res.status(400).json({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid request'}});return;}
+    if(!m||m.jsonrpc!=='2.0'||typeof m.method!=='string'){
+      res.status(400).json({jsonrpc:'2.0',id:null,error:{code:-32600,message:'Invalid request'}});return;
+    }
     if(m.id===undefined){res.status(202).end();return;}
     const reply=(result:unknown)=>res.json({jsonrpc:'2.0',id:m.id,result});
     const fail=(code:number,message:string)=>res.json({jsonrpc:'2.0',id:m.id,error:{code,message}});
     const tools=[
-      {name:'public_state',description:'Read public journal records only',inputSchema:{type:'object',properties:{},additionalProperties:false}},
-      {name:'submit_proposal',description:'Save an unverified private agent proposal for founder review; never publishes',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:1900}},required:['text'],additionalProperties:false}}
+      {name:'public_state',description:'Read published journal data only. Never retrieves founder private notes or drafts.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
+      {name:'submit_proposal',description:'Create an unverified PRIVATE agent proposal for founder review. Never publishes or executes actions.',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:1900}},required:['text'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}}
     ];
-    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.1.0'}});return;}
+    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.2.0'}});return;}
     if(m.method==='ping'){reply({});return;}
     if(m.method==='tools/list'){reply({tools});return;}
     if(m.method!=='tools/call'){fail(-32601,'Method not found');return;}
@@ -419,15 +470,20 @@ ${items}
       const store=await ensureStore();
       if(m.params?.name==='public_state'){reply({content:[{type:'text',text:JSON.stringify(publicJournalState(store))}]});return;}
       if(m.params?.name!=='submit_proposal'){fail(-32602,'Unknown tool');return;}
-      const text=privateText(m.params?.arguments?.text,1900);
-      if(!text){fail(-32602,'Proposal text required');return;}
-      const date=new Date().toISOString().slice(0,10);
-      const entry:JourneyLogEntry={id:crypto.randomUUID(),date,timestamp:date,phase:'Founder Desk',rawNote:'Agent proposal (unverified): '+text,epistemic:'DECLARED',energyMood:'reflective',culturalFormMood:'origin',systemicTheme:'Private note',location:'',boroughZone:'',coordinatesLabel:'',encounteredOrg:'',manhattanRealWorldSignals:[],aiInsight:'',actionableNextMoves:[],nextStep:'',manhattanConnection:'',groundedSources:[],attachedMediaIds:[],linkedNodeIds:[]};
+      const proposal=privateText(m.params?.arguments?.text,1900);
+      if(!proposal){fail(-32602,'Proposal text required');return;}
+      const now=new Date().toISOString(),date=now.slice(0,10);
+      const entry:JourneyLogEntry={id:crypto.randomUUID(),date,timestamp:date,phase:'Founder Desk',
+        rawNote:'Agent proposal (unverified): '+proposal,epistemic:'DECLARED',energyMood:'reflective',
+        culturalFormMood:'origin',systemicTheme:'Private note',location:'',boroughZone:'',
+        coordinatesLabel:'',encounteredOrg:'',manhattanRealWorldSignals:[],aiInsight:'',
+        actionableNextMoves:[],nextStep:'',manhattanConnection:'',groundedSources:[],
+        attachedMediaIds:[],linkedNodeIds:[]};
       store.journeyLogs.unshift(entry);await saveStore(store);
       reply({content:[{type:'text',text:JSON.stringify({id:entry.id,status:'saved_for_review',published:false})}]});
-    }catch{reply({isError:true,content:[{type:'text',text:'Operation failed; persistence not confirmed.'}]});}
+    }catch{reply({isError:true,content:[{type:'text',text:'Persistence failed; no successful write confirmed.'}]});}
   });
-  app.get('/api/mcp',(_req,res)=>{res.status(405).end();});
+  app.get('/api/mcp',(_req,res)=>{res.setHeader('Allow','POST');res.status(405).end();});
   app.use('/api', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     if (req.path === '/health' && req.method === 'GET') return next();

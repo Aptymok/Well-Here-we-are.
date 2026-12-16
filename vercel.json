@@ -4,9 +4,33 @@
   "installCommand": "bun install",
   "outputDirectory": "dist",
   "rewrites": [
-    {"source":"/api/:path*","destination":"/api/index"},
-    {"source":"/feed.xml","destination":"/api/index"},
-    {"source":"/sitemap.xml","destination":"/api/index"},
-    {"source":"/robots.txt","destination":"/api/index"}
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/feed.xml",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/oauth/consent",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/mcp-setup",
+      "destination": "/index.html"
+    }
   ]
 }
