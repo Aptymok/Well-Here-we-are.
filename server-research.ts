@@ -2,10 +2,10 @@ import crypto from 'node:crypto';
 import type {Express,Request,Response} from 'express';
 import {Archive,WriteConflict} from './persistence.ts';
 type Source={title:string;uri:string};
-type Packet={id:string;runId:string;title:string;content:string;sources:Source[];createdAt:string;digest:string;revokedAt?:string};
+type Packet={id:string;runId:string;variant?:'baseline'|'contrast';title:string;content:string;sources:Source[];createdAt:string;digest:string;revokedAt?:string};
 type Candidate={id:string;requestId:string;packetId?:string;title:string;question:string;analysis:string;limitations:string;returnPlan:string;sources:Source[];institutionalRef?:string;createdAt:string;digest:string;epistemic:'DECLARED';};
 type Exchange={packets:Packet[];candidates:Candidate[]};
-type State={actions:unknown[];decisions:unknown[];returns:unknown[];operations:unknown[];agentDesk?:{runs:{id:string;origin:string;status:string;result?:{text:string;sources:Source[]}}[]};researchExchange?:Exchange};
+type State={actions:unknown[];decisions:unknown[];returns:unknown[];operations:unknown[];agentDesk?:{runs:{id:string;origin:string;status:string;contrast?:{text:string;sources:Source[]};contrastStatus?:string;result?:{text:string;sources:Source[]}}[]};researchExchange?:Exchange};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const text=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):'';
 const digest=(v:unknown)=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -38,15 +38,16 @@ export function createResearchExchange(archive:Archive){
  }
  function register(app:Express){
   const wrap=(fn:(req:Request,res:Response)=>Promise<unknown>)=>async(req:Request,res:Response)=>{res.setHeader('Cache-Control','no-store');if(req.get('Sec-Fetch-Site')==='cross-site')return res.status(403).json({error:'Cross-origin request denied'});if(req.method==='POST'&&!req.is('application/json'))return res.status(415).json({error:'JSON required'});try{await fn(req,res)}catch(e){if(!res.headersSent)res.status(e instanceof WriteConflict?409:400).json({error:'Exchange operation rejected or not persisted.'})}};
-  app.get('/api/research/state',wrap(async(_req,res)=>{const s=await load();return res.json({packets:get(s).packets,candidates:get(s).candidates,eligibleRuns:(s.agentDesk?.runs||[]).filter(r=>r.origin!=='manual'&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE'&&r.result?.sources?.length).map(r=>({id:r.id,text:r.result!.text,sources:r.result!.sources}))})}));
+  app.get('/api/research/state',wrap(async(_req,res)=>{const s=await load();return res.json({packets:get(s).packets,candidates:get(s).candidates,eligibleRuns:(s.agentDesk?.runs||[]).filter(r=>r.origin!=='manual'&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE'&&r.result?.sources?.length).map(r=>({id:r.id,text:r.result!.text,sources:r.result!.sources,contrast:r.contrastStatus==='COMPLETE'?r.contrast:undefined}))})}));
   app.post('/api/research/release',wrap(async(req,res)=>{
    if(req.body?.confirmed!==true)return res.status(400).json({error:'Explicit release confirmation required'});
-   const id=text(req.body?.runId,100);
+   const id=text(req.body?.runId,100);const variant=req.body?.includeContrast===true?'contrast':'baseline';
    const packet=await update((s,e)=>{
-    const prior=e.packets.find(p=>p.runId===id&&!p.revokedAt);if(prior)return prior;
+    const prior=e.packets.find(p=>p.runId===id&&(p.variant||'baseline')===variant&&!p.revokedAt);if(prior)return prior;
     const run=s.agentDesk?.runs.find(r=>r.id===id&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE');if(!run?.result)throw Error('Only completed public-source observations may be released');
     if(e.packets.length>=500)throw Error('Packet archive full');
-    const base={runId:id,title:'Manhattan · NYC 311 observation',content:text(run.result.text,24000),sources:sources(run.result.sources)};
+    if(variant==='contrast'&&(!run.contrast||run.contrastStatus!=='COMPLETE'))throw Error('Completed contrast required');
+    const base={runId:id,variant,title:variant==='contrast'?'Manhattan · NYC 311 temporal contrast':'Manhattan · NYC 311 observation',content:text(run.result.text+(variant==='contrast'?'\n\n'+run.contrast!.text:''),24000),sources:sources([...run.result.sources,...(variant==='contrast'?run.contrast!.sources:[])])};
     const p:Packet={id:crypto.randomUUID(),...base,createdAt:now(),digest:digest(base)};e.packets.unshift(p);return p;
    });return res.json({packet});
   }));

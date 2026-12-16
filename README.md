@@ -92,3 +92,7 @@ The Vercel cron calls the authenticated endpoint once daily at 14:00 UTC. Set a 
 
 ### Institutional research exchange
 The authenticated author can release a public-source agent run as a research packet or revoke it. The existing authenticated MCP endpoint exposes `research_packets` and `submit_research_candidate`; no private journal contents are exposed. Candidate submissions require evidence URLs, limitations and an explicit RETURN plan. An agent with separate SFI authorization may relay a packet to the SFI Method Lab and attach its receipt to a candidate. This is a relay, not a direct SFI service account; neither publication nor institutional adoption is automatic. The author can review and prepare a dispatch through the existing editorial workflow.
+
+
+### Manhattan temporal contrast
+The daily scheduler retains the baseline and automatically compares its leading category with the equivalent preceding seven days using two fixed NYC 311 aggregate queries. Existing public baseline runs can be contrasted on demand. Contrast is persisted separately, and can be released as a distinct research packet only with explicit consent. Counts are descriptive; late ingestion, coverage, duplicates and causality remain unknown. Failed or interrupted contrasts can be retried; completed contrasts are idempotent.

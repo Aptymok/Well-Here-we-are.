@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import { Archive, WriteConflict } from './persistence.ts';
 import { observeSfi } from './server-command.ts';
+import { contrastManhattan, type Contrast } from './server-manhattan-contrast.ts';
 
 export const roles = {
   discovery: {name:'Discovery Mesh', task:'Find public institutions, calls, events and concrete opportunities; distinguish leads from verified facts.', search:true},
@@ -13,7 +14,7 @@ export const roles = {
 } as const;
 type Role=keyof typeof roles;
 type Result={text:string;sources:{title:string;uri:string}[]};
-type Run={id:string;role:Role;brief:string;origin:'manual'|'daily'|'on-demand';day?:string;status:'RUNNING'|'CANDIDATE'|'FAILED'|'BLOCKED'|'INTERRUPTED';startedAt:string;endedAt?:string;result?:Result;reason?:string;review?:{decision:'KEEP'|'DISCARD';note:string;at:string}};
+type Run={id:string;role:Role;brief:string;origin:'manual'|'daily'|'on-demand';day?:string;status:'RUNNING'|'CANDIDATE'|'FAILED'|'BLOCKED'|'INTERRUPTED';startedAt:string;endedAt?:string;result?:Result;contrast?:Contrast;contrastStatus?:'RUNNING'|'COMPLETE'|'FAILED';contrastStartedAt?:string;reason?:string;review?:{decision:'KEEP'|'DISCARD';note:string;at:string}};
 type Desk={enabled:boolean;runs:Run[]};
 type State={actions:unknown[];decisions:unknown[];returns:unknown[];operations:unknown[];agentDesk?:Desk};
 type Options={archive:Archive;configured:()=>boolean;generate:(prompt:string,search:boolean)=>Promise<Result>;dailyScan?:()=>Promise<Result>};
@@ -97,12 +98,30 @@ export function registerAgentRoutes(app:Express,options:Options,phase:'schedule'
     const run=await change(d=>{const r=d.runs.find(x=>x.id===id);if(!r||r.status!=='RUNNING')throw Error('Reservation no longer active');Object.assign(r,outcome,{endedAt:now()});return r;});
     return {run,existing:false} as const;
   }
+  async function runContrast(id:string){
+    const claim=await change(d=>{
+      const r=d.runs.find(x=>x.id===id&&x.origin!=='manual'&&x.status==='CANDIDATE');
+      if(!r?.result||!r.day)throw Error('Public baseline unavailable');
+      if(r.contrastStatus==='COMPLETE'&&r.contrast)return {existing:true,run:r} as const;
+      if(r.contrastStatus==='RUNNING'&&Date.now()-Date.parse(r.contrastStartedAt||'')<120000)return {existing:true,run:r} as const;
+      // The leading category is taken from the persisted public baseline, not user input.
+      const lead=r.result.text.match(/mayor cantidad de solicitudes en el periodo:\n([^\n]+?): \d+ solicitudes;/);
+      if(!lead)throw Error('No ranked baseline category');
+      r.contrastStatus='RUNNING';r.contrastStartedAt=now();return{existing:false,category:lead[1],day:r.day,startedAt:r.contrastStartedAt} as const;
+    });
+    if(claim.existing)return claim;
+    let contrast:Contrast|undefined;
+    try{contrast=await contrastManhattan(claim.day,claim.category)}catch{}
+    const run=await change(d=>{const r=d.runs.find(x=>x.id===id);if(!r||r.contrastStartedAt!==claim.startedAt||r.contrastStatus!=='RUNNING')throw Error('Contrast lease lost');r.contrastStatus=contrast?'COMPLETE':'FAILED';if(contrast)r.contrast=contrast;return r});
+    return {existing:false,run};
+  }
   if(phase==='schedule'){
     app.get('/api/agents/cron',wrap(async(req,res)=>{
       res.setHeader('Cache-Control','no-store');
       if(!checkAuth(req))return res.status(401).json({error:'Scheduler authentication required'});
       const out=await execute(crypto.randomUUID(),'manhattan',dailyBrief,'daily');
-      return res.json({status:'run' in out?out.run.status:out.skip});
+      const contrast='run' in out&&out.run.status==='CANDIDATE'?await runContrast(out.run.id):null;
+      return res.json({status:'run' in out?out.run.status:out.skip,contrastStatus:contrast?.run.contrastStatus||null});
     }));
     return;
   }
@@ -127,6 +146,10 @@ export function registerAgentRoutes(app:Express,options:Options,phase:'schedule'
     const result=await execute(id,'manhattan',dailyBrief,'on-demand');
     if('skip' in result)return res.status(409).json({error:result.skip});
     return res.json(result);
+  }));
+  app.post('/api/agents/contrast-manhattan',wrap(async(req,res)=>{
+    const id=req.body?.id;if(typeof id!=='string'||!UUID.test(id))return res.status(400).json({error:'Valid baseline ID required'});
+    return res.json(await runContrast(id));
   }));
   app.post('/api/agents/run',wrap(async(req,res)=>{
     const {role,id,consent}=req.body||{},brief=bounded(req.body?.brief,3000);
