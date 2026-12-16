@@ -406,7 +406,7 @@ ${items}
       resource: mcpResource,
       authorization_servers: [supabaseIssuer],
       scopes_supported: ['email', 'profile'],
-      resource_documentation: 'https://well-here-we-are-systemfrictioninstitute.vercel.app/mcp-setup'
+      resource_documentation: 'https://github.com/Aptymok/Well-Here-we-are./blob/main/docs/deployment/mcp-oauth-setup.md'
     });
   });
 

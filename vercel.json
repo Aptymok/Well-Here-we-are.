@@ -27,10 +27,6 @@
     {
       "source": "/oauth/consent",
       "destination": "/index.html"
-    },
-    {
-      "source": "/mcp-setup",
-      "destination": "/index.html"
     }
   ]
 }
