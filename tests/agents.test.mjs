@@ -1,10 +1,10 @@
 
 import assert from 'node:assert/strict';
-import {registerAgentRoutes} from '../server-agents.ts';
+import {registerAgentRoutes,scanManhattan} from '../server-agents.ts';
 let data={actions:[],decisions:[],returns:[],operations:[]};
 const archive={read:async()=>structuredClone(data),save:async(_k,value)=>{data=structuredClone(value)}};
 let calls=0,configured=true,fail=false;
-const options={archive,configured:()=>configured,generate:async()=>{calls++;if(fail)throw Error('fixture');return {text:'fixture candidate',sources:[{title:'fixture',uri:'https://example.org/'}]}}};
+const options={archive,configured:()=>configured,dailyScan:async()=>{calls++;return {text:'fixture daily observation',sources:[]}},generate:async()=>{calls++;if(fail)throw Error('fixture');return {text:'fixture candidate',sources:[{title:'fixture',uri:'https://example.org/'}]}}};
 const handlers=new Map();const app={get:(p,h)=>handlers.set('GET '+p,h),post:(p,h)=>handlers.set('POST '+p,h)};
 registerAgentRoutes(app,options,'private');registerAgentRoutes(app,options,'schedule');
 async function invoke(method,path,body={},headers={}){let status=200,payload;const req={method,body,is:()=>true,get:n=>headers[n]};const res={status(n){status=n;return this},json(j){payload=j;return this},setHeader(){}};await handlers.get(method+' '+path)(req,res);return {status,payload}}
@@ -24,3 +24,12 @@ fail=true;assert.equal((await invoke('POST','/api/agents/run',{id:'d52417fe-9e9a
 configured=false;assert.equal((await invoke('POST','/api/agents/run',{id:'d52417fe-9e9a-4f2e-a035-5eea37c458ee',role:'curator',brief:'test',consent:true})).payload.run.status,'BLOCKED');
 assert.equal(data.runs,undefined);assert.equal(data.agentDesk.runs.length,4);console.log('PASS: consent, candidate receipt, idempotency, review, scheduler authentication, opt-in, daily deduplication, provider failure, missing credential');
 
+
+let observedUrl;
+const scan=await scanManhattan(async(url)=>{observedUrl=new URL(url);return new Response(JSON.stringify([{complaint_type:'Fixture problem',requests:'12',last_created:'2026-12-14T08:00:00.000'}]))},new Date('2026-12-16T14:00:00Z'));
+assert.ok(observedUrl.searchParams.get('$where').includes('2026-12-09T00:00:00'));
+assert.ok(observedUrl.searchParams.get('$where').includes('2026-12-16T00:00:00'));
+assert.ok(scan.text.includes('Fixture problem: 12 solicitudes'));
+assert.ok(scan.text.includes('RETURN pendiente'));
+await assert.rejects(()=>scanManhattan(async()=>new Response('unavailable',{status:503})));
+console.log('PASS: fixed public aggregate query, seven local days, source receipt and failure handling');
