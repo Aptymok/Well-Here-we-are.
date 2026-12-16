@@ -1,0 +1,58 @@
+import crypto from 'node:crypto';
+import type {Express,Request,Response} from 'express';
+import {Archive,WriteConflict} from './persistence.ts';
+type Source={title:string;uri:string};
+type Packet={id:string;runId:string;title:string;content:string;sources:Source[];createdAt:string;digest:string;revokedAt?:string};
+type Candidate={id:string;requestId:string;packetId?:string;title:string;question:string;analysis:string;limitations:string;returnPlan:string;sources:Source[];institutionalRef?:string;createdAt:string;digest:string;epistemic:'DECLARED';};
+type Exchange={packets:Packet[];candidates:Candidate[]};
+type State={actions:unknown[];decisions:unknown[];returns:unknown[];operations:unknown[];agentDesk?:{runs:{id:string;origin:string;status:string;result?:{text:string;sources:Source[]}}[]};researchExchange?:Exchange};
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const text=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):'';
+const digest=(v:unknown)=>crypto.createHash('sha256').update(JSON.stringify(v)).digest('hex');
+const now=()=>new Date().toISOString();
+function sources(v:unknown):Source[]{
+ if(!Array.isArray(v)||v.length<1||v.length>20)throw Error('One to twenty traceable public sources required.');
+ return v.map(x=>{const u=new URL(text(x?.uri,2000));if(u.protocol!=='https:'||u.username||u.password||!x?.title)throw Error('Public HTTPS source required');return{title:text(x.title,240),uri:u.href}});
+}
+export const researchMcpTools=[
+ {name:'research_packets',description:'Read only public-source research packets explicitly released by the founder for external agents. Never returns private journal or unshared runs.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
+ {name:'submit_research_candidate',description:'File private unverified research (or a response to a released packet) for founder review. Institutional reference is a declared reference, not an independently validated receipt. Never publishes, adopts, or executes SFI.',inputSchema:{type:'object',properties:{requestId:{type:'string',description:'Stable UUID for retry idempotency'},packetId:{type:'string',description:'Optional released packet ID'},title:{type:'string',maxLength:140},question:{type:'string',maxLength:600},analysis:{type:'string',maxLength:14000},limitations:{type:'string',maxLength:3000},returnPlan:{type:'string',maxLength:2000},institutionalRef:{type:'string',maxLength:500},sources:{type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{title:{type:'string'},uri:{type:'string'}},required:['title','uri'],additionalProperties:false}}},required:['requestId','title','question','analysis','limitations','returnPlan','sources'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}}
+];
+export function createResearchExchange(archive:Archive){
+ const load=()=>archive.read<State>('command-store',()=>({actions:[],decisions:[],returns:[],operations:[]}),v=>{const s=v as State;if(!s||!Array.isArray(s.actions)||!Array.isArray(s.decisions)||!Array.isArray(s.returns)||!Array.isArray(s.operations))throw Error('Invalid command archive');if(s.researchExchange&&(!Array.isArray(s.researchExchange.packets)||!Array.isArray(s.researchExchange.candidates)))throw Error('Invalid exchange');return s});
+ const get=(s:State)=>s.researchExchange??(s.researchExchange={packets:[],candidates:[]});
+ async function update<T>(fn:(s:State,e:Exchange)=>T){for(let i=0;i<5;i++){const s=await load();const r=fn(s,get(s));try{await archive.save('command-store',s);return r}catch(e){if(!(e instanceof WriteConflict)||i===4)throw e}}throw Error('Conflict')}
+ async function listPackets(){return get(await load()).packets.filter(p=>!p.revokedAt).slice(0,50)}
+ async function submit(input:any){
+  if(!input||typeof input.requestId!=='string'||!uuid.test(input.requestId))throw Error('Stable request UUID required');
+  const content={packetId:text(input.packetId,100)||undefined,title:text(input.title,140),question:text(input.question,600),analysis:text(input.analysis,14000),limitations:text(input.limitations,3000),returnPlan:text(input.returnPlan,2000),sources:sources(input.sources),institutionalRef:text(input.institutionalRef,500)||undefined};
+  if(!content.title||!content.question||!content.analysis||!content.limitations||!content.returnPlan)throw Error('Title, question, analysis, limits and RETURN plan required');
+  const hash=digest(content);
+  return update((_s,e)=>{
+   const prior=e.candidates.find(x=>x.requestId===input.requestId);if(prior){if(prior.digest!==hash)throw Error('Request ID conflict');return{id:prior.id,digest:prior.digest,status:'saved_for_review',published:false,existing:true}}
+   if(content.packetId&&!e.packets.some(p=>p.id===content.packetId&&!p.revokedAt))throw Error('Released packet not found');
+   if(e.candidates.length>=500)throw Error('Inbox capacity reached');
+   const record:Candidate={id:crypto.randomUUID(),requestId:input.requestId,...content,createdAt:now(),digest:hash,epistemic:'DECLARED'};
+   e.candidates.unshift(record);return{id:record.id,digest:hash,status:'saved_for_review',published:false,existing:false};
+  });
+ }
+ function register(app:Express){
+  const wrap=(fn:(req:Request,res:Response)=>Promise<unknown>)=>async(req:Request,res:Response)=>{res.setHeader('Cache-Control','no-store');if(req.get('Sec-Fetch-Site')==='cross-site')return res.status(403).json({error:'Cross-origin request denied'});if(req.method==='POST'&&!req.is('application/json'))return res.status(415).json({error:'JSON required'});try{await fn(req,res)}catch(e){if(!res.headersSent)res.status(e instanceof WriteConflict?409:400).json({error:'Exchange operation rejected or not persisted.'})}};
+  app.get('/api/research/state',wrap(async(_req,res)=>{const s=await load();return res.json({packets:get(s).packets,candidates:get(s).candidates,eligibleRuns:(s.agentDesk?.runs||[]).filter(r=>r.origin!=='manual'&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE'&&r.result?.sources?.length).map(r=>({id:r.id,text:r.result!.text,sources:r.result!.sources}))})}));
+  app.post('/api/research/release',wrap(async(req,res)=>{
+   if(req.body?.confirmed!==true)return res.status(400).json({error:'Explicit release confirmation required'});
+   const id=text(req.body?.runId,100);
+   const packet=await update((s,e)=>{
+    const prior=e.packets.find(p=>p.runId===id&&!p.revokedAt);if(prior)return prior;
+    const run=s.agentDesk?.runs.find(r=>r.id===id&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE');if(!run?.result)throw Error('Only completed public-source observations may be released');
+    if(e.packets.length>=500)throw Error('Packet archive full');
+    const base={runId:id,title:'Manhattan · NYC 311 observation',content:text(run.result.text,24000),sources:sources(run.result.sources)};
+    const p:Packet={id:crypto.randomUUID(),...base,createdAt:now(),digest:digest(base)};e.packets.unshift(p);return p;
+   });return res.json({packet});
+  }));
+  app.post('/api/research/revoke',wrap(async(req,res)=>{const id=text(req.body?.id,100);const r=await update((_s,e)=>{const p=e.packets.find(x=>x.id===id);if(!p)throw Error('Packet missing');p.revokedAt??=now();return{revoked:true}});return res.json(r)}));
+  // Same bounded validator as MCP. Owner can import a result without a connected MCP client.
+  app.post('/api/research/inbox',wrap(async(req,res)=>res.json(await submit(req.body))));
+ }
+ return{listPackets,submit,register};
+}

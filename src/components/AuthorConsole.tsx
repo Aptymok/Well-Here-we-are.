@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AgentStudio } from './AgentStudio';
+import { ResearchExchange } from './ResearchExchange';
 import { FounderDesk } from './FounderDesk';
 import { CommandCenter } from './CommandCenter';
 import { PHASES } from '../lib/manhattanRhythm';
@@ -35,7 +36,7 @@ interface AuthorConsoleProps {
   onRefreshState: (next: JournalStoreState) => void;
 }
 
-type ConsoleTab = 'agents' | 'command' | 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
+type ConsoleTab = 'research' | 'agents' | 'command' | 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
 
 const CATEGORIES: ArticleDispatch['category'][] = [
   'Founder Chronicles',
@@ -571,23 +572,24 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   };
 
   return (
-    <main className="well-console max-w-[1360px] mx-auto px-4 sm:px-8 py-8 space-y-6" data-layout={theme.layoutPattern} style={{'--well-body-leading':theme.bodyLeading} as React.CSSProperties}>
+    <main className="well-console well-desk max-w-[1600px] mx-auto px-4 sm:px-8 py-8 space-y-6" data-layout={theme.layoutPattern} style={{'--well-body-leading':theme.bodyLeading} as React.CSSProperties}>
       <section className="well-console-cover well-frame">
         <img key={theme.era} src={PHASES[theme.era].image} alt="" className="well-console-bg" />
         <div className="well-console-cover-content">
           <div className="well-meta">WELL / Author console · Private</div>
-          <h1 style={{letterSpacing:theme.headlineTracking,fontStyle:theme.headlineStyle}}>Founder’s operating environment</h1>
-          <p>Life, work, decisions, evidence and the connections between them.</p>
+          <h1 style={{letterSpacing:theme.headlineTracking,fontStyle:theme.headlineStyle}}>WELL, HERE WE ARE.</h1>
+          <p>The founder’s private operating desk.</p>
           <button type="button" onClick={onExitConsole} className="well-console-exit">Public reader <ArrowUpRight size={15}/></button>
         </div>
         <div className="well-meta well-console-caption">{PHASES[theme.era].caption} · Editorial artwork</div>
       </section>
-      <nav className="well-artifact-grid" aria-label="Founder tools">
+      <div className="well-desk-shell"><nav className="well-artifact-grid" aria-label="Founder tools">
         {([
           {id:'command',label:'Command Center',description:'Actions, decisions & RETURN',icon:Activity,image:22,tag:'Operate'},
           {id:'founder',label:'Founder Desk',description:'Private notes & projects',icon:NotebookPen,image:21,tag:'Create'},
           {id:'nodes',label:'Connections',description:store.graphNodes.length+' evidence nodes',icon:Network,image:23,tag:'Connect'},
           {id:'agents',label:'Agents / Manhattan',description:'Research & agent operations',icon:Bot,image:24,tag:'Observe'},
+          {id:'research',label:'Research Exchange',description:'SFI · MCP · editorial candidates',icon:ArrowUpRight,tag:'Exchange'},
           {id:'dispatches',label:'Dispatches',description:store.articles.length+' published articles',icon:BookOpen,tag:'Write'},
           {id:'media',label:'Media archive',description:store.mediaArtifacts.length+' artifacts',icon:ImageIcon,tag:'Collect'},
           {id:'journey',label:'Journey log',description:store.journeyLogs.length+' records',icon:Compass,tag:'Record'},
@@ -598,7 +600,8 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
           <span className="well-artifact-label">{item.label}</span><span className="well-artifact-detail">{item.description}</span>
           {tab===item.id&&<span className="well-artifact-current">Open</span>}
         </button>})}
-      </nav>
+      </nav><div className="well-desk-content">
+      {tab==='research'&&<ResearchExchange onDraft={(title,body)=>{clearAlerts();resetArticleForm();setArtTitle(title);setArtBody(body);setArtCategory('Methodology');setArtDistrict('Manhattan');setTab('dispatches');setStatusMsg('Private research text loaded in the editor. Nothing has been published.')}}/>}
 
       {tab === 'agents' && <AgentStudio refresh={reloadServerState} />}
       {tab === 'command' && <CommandCenter store={store} />}
@@ -1541,6 +1544,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
           ))}
         </section>
       )}
+    </div></div>
     </main>
   );
 };

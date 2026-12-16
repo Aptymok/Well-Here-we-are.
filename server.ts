@@ -8,6 +8,7 @@ import { Archive, WriteConflict } from './persistence.ts';
 import { registerDailyFieldRoutes } from './server-daily-field.ts';
 import { registerCommandRoutes } from './server-command.ts';
 import { registerAgentRoutes } from './server-agents.ts';
+import { createResearchExchange, researchMcpTools } from './server-research.ts';
 import type {
   AccessLayer,
   ArticleDispatch,
@@ -28,6 +29,7 @@ import type {
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.env.JOURNAL_DATA_DIR || path.join(process.cwd(), 'data'));
 const archive = new Archive(DATA_DIR);
+const researchExchange=createResearchExchange(archive);
 
 const adminLoginAttempts = new Map<string, { count: number; windowStartedAt: number }>();
 const publicInvestigationAttempts = new Map<string, { count: number; windowStartedAt: number }>();
@@ -444,7 +446,7 @@ ${items}
     }catch{return false;}
   }
 
-  // Stateless Streamable HTTP MCP; only public reads and private review proposals.
+  // Stateless Streamable HTTP MCP; explicit founder-released packets and private review proposals.
   app.post('/api/mcp', async (req,res) => {
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Vary','Authorization');
@@ -461,13 +463,16 @@ ${items}
     const fail=(code:number,message:string)=>res.json({jsonrpc:'2.0',id:m.id,error:{code,message}});
     const tools=[
       {name:'public_state',description:'Read published journal data only. Never retrieves founder private notes or drafts.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
-      {name:'submit_proposal',description:'Create an unverified PRIVATE agent proposal for founder review. Never publishes or executes actions.',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:1900}},required:['text'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}}
+      {name:'submit_proposal',description:'Create an unverified PRIVATE agent proposal for founder review. Never publishes or executes actions.',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:1900}},required:['text'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
+      ...researchMcpTools
     ];
-    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.2.0'}});return;}
+    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.3.0'}});return;}
     if(m.method==='ping'){reply({});return;}
     if(m.method==='tools/list'){reply({tools});return;}
     if(m.method!=='tools/call'){fail(-32601,'Method not found');return;}
     try{
+      if(m.params?.name==='research_packets'){reply({content:[{type:'text',text:JSON.stringify({packets:await researchExchange.listPackets(),boundary:'FOUNDER_RELEASED_PUBLIC_SOURCE_RESEARCH_ONLY'})}]});return;}
+      if(m.params?.name==='submit_research_candidate'){reply({content:[{type:'text',text:JSON.stringify(await researchExchange.submit(m.params?.arguments))}]});return;}
       const store=await ensureStore();
       if(m.params?.name==='public_state'){reply({content:[{type:'text',text:JSON.stringify(publicJournalState(store))}]});return;}
       if(m.params?.name!=='submit_proposal'){fail(-32602,'Unknown tool');return;}
@@ -781,6 +786,7 @@ ${items}
 
   registerDailyFieldRoutes(app,archive);
   registerAgentRoutes(app,agentOptions,'private');
+  researchExchange.register(app);
   registerCommandRoutes(app, { archive, projectExists: async (id) => ((await ensureStore()).founderProjects ?? []).some(project => project.id === id) });
 
   app.post('/api/journey', async (req, res) => {
