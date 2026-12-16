@@ -7,6 +7,7 @@ import { INITIAL_STORE_STATE } from './src/data/sfiSeedData.ts';
 import { Archive, WriteConflict } from './persistence.ts';
 import { registerDailyFieldRoutes } from './server-daily-field.ts';
 import { registerCommandRoutes } from './server-command.ts';
+import { registerAgentRoutes } from './server-agents.ts';
 import type {
   AccessLayer,
   ArticleDispatch,
@@ -484,6 +485,12 @@ ${items}
     }catch{reply({isError:true,content:[{type:'text',text:'Persistence failed; no successful write confirmed.'}]});}
   });
   app.get('/api/mcp',(_req,res)=>{res.setHeader('Allow','POST');res.status(405).end();});
+  const agentOptions = {archive, configured:()=>Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'), generate:async(prompt:string,search:boolean)=>{
+    const response=await getAiClient().models.generateContent({ model:process.env.WHA_AGENT_MODEL||'gemini-4-hydrogen',contents:prompt,config:{...(search?{tools:[{googleSearch:{}}]}:{}),maxOutputTokens:4096}});
+    const sources=(response.candidates?.[0]?.groundingMetadata?.groundingChunks||[]).flatMap(c=>c.web?.uri?[{title:c.web.title||c.web.uri,uri:c.web.uri}]:[]);
+    return {text:response.text||'',sources};
+  }};
+  registerAgentRoutes(app,agentOptions,'schedule');
   app.use('/api', async (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     if (req.path === '/health' && req.method === 'GET') return next();
@@ -773,6 +780,7 @@ ${items}
   });
 
   registerDailyFieldRoutes(app,archive);
+  registerAgentRoutes(app,agentOptions,'private');
   registerCommandRoutes(app, { archive, projectExists: async (id) => ((await ensureStore()).founderProjects ?? []).some(project => project.id === id) });
 
   app.post('/api/journey', async (req, res) => {

@@ -80,3 +80,9 @@ The deployment uses a dedicated PostgreSQL database, not the institutional SFI d
 The original author session and public/author UI are preserved. Run `bun run test:daily` in addition to the existing checks. The public status endpoint checks the storage connection; production verification must also exercise private login, actual durable image reads, read-after-write, and anonymous isolation. Database recovery history is provider-limited; export/back up the private archive separately before important personal use.
 
 Vercel deployment uses the Vite output and one Express API handler. No secrets, credentials, private archive or Drive original images belong in source control.
+
+## Private agents / Manhattan
+
+Agent Studio now runs bounded private tasks using the existing Gemini provider. Explicit consent is required per manual brief. Search roles receive only that brief; no journal history or SFI credentials are sent. Candidate text, provider grounding links, attempt status and review are retained in the existing private command archive; no publication or canonical RETURN occurs. SFI telemetry reuses the existing observe-only connector. The new `agentDesk` property is included in the existing private command export, without a new database table.
+
+The Vercel cron calls the authenticated endpoint once daily at 14:00 UTC. Set a random `CRON_SECRET` (at least 32 characters), configure Gemini and enable the schedule in Agent Studio. The schedule is off by default, makes at most one attempt per New York day, and uses a fixed public research brief. Provider quota may be consumed. No evidence of a deployed schedule, real Gemini execution or SFI observation follows merely from configuration. If hosting outside Vercel, configure an equivalent authenticated scheduler. New model overrides use `WHA_AGENT_MODEL`. Failed attempts, missing sources, and interrupted runs are visible; results must be reviewed as private candidates.

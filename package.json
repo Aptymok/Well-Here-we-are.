@@ -12,7 +12,8 @@
     "test:founder": "node --test tests/founder-workflow.test.mjs",
     "lint": "tsc --noEmit",
     "test:command": "node --test tests/command-center.test.mjs",
-    "test:daily": "node --test tests/daily-field.test.mjs"
+    "test:daily": "node --test tests/daily-field.test.mjs",
+    "test:agents": "node --experimental-strip-types tests/agents.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

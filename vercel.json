@@ -28,5 +28,11 @@
       "source": "/oauth/consent",
       "destination": "/index.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/agents/cron",
+      "schedule": "0 14 * * *"
+    }
   ]
 }
