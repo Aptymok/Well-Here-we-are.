@@ -60,7 +60,7 @@ assert.equal((await invoke('POST','/api/research/freeai',{...body,model:'arbitra
 assert.equal(calls,0);
 const f=(await invoke('POST','/api/research/freeai',body)).payload;
 assert.equal(f.published,false);
-assert.equal((await invoke('POST','/api/research/freeai',{...body,model:'auto:free'})).status,409);
+assert.equal((await invoke('POST','/api/research/freeai',{...body,model:'nemotron-3.5-lightning-free'})).status,409);
 assert.equal((await invoke('POST','/api/research/freeai',body)).payload.id,f.id);assert.equal(calls,1);
 assert.equal(data.researchExchange.candidates.find(c=>c.id===f.id).epistemic,'DECLARED');
 assert.equal(data.researchExchange.candidates.find(c=>c.id===f.id).origin,'FREEAI_PUBLIC_PACKET');
@@ -76,9 +76,9 @@ assert.equal(called.reportedModel,'fixture-model');assert.equal(called.analysis,
 await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>new Response('',{status:429})),/HTTP 429/);
 await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>new Response('do not expose secret payload',{status:401})),/HTTP 401: Credencial rechazada/);
 const {probeFreeAi,analyzePublicBrief}=await import('../server-freeai.ts');
-const probe=await probeFreeAi('auto:free',async(_url,init)=>{const r=JSON.parse(init.body);assert.equal(r.model,'auto:free');assert(r.messages[0].content.includes('WELL public connectivity test. No personal data.'));assert.equal(r.messages.length,1);assert.equal(r.max_tokens,undefined);return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'OK'}}]}));});
+const probe=await probeFreeAi('nemotron-3.5-lightning-free',async(_url,init)=>{const r=JSON.parse(init.body);assert.equal(r.model,'nemotron-3.5-lightning-free');assert(r.messages[0].content.includes('WELL public connectivity test. No personal data.'));assert.equal(r.messages.length,1);assert.equal(r.max_tokens,undefined);return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'OK'}}]}));});
 assert.equal(probe.reportedModel,'actual-model');
-const briefResult=await analyzePublicBrief('public-only','auto:free',async(_url,init)=>{assert.equal(JSON.parse(init.body).model,'auto:free');return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'Output'}}]}));});
+const briefResult=await analyzePublicBrief('public-only','nemotron-3.5-lightning-free',async(_url,init)=>{assert.equal(JSON.parse(init.body).model,'nemotron-3.5-lightning-free');return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'Output'}}]}));});
 assert.deepEqual(briefResult.sources,[]);assert.equal(briefResult.reportedModel,'actual-model');
 await assert.rejects(()=>probeFreeAi('arbitrary',async()=>{throw Error('must never call')}));
 delete process.env.FREEAI_API_KEY;

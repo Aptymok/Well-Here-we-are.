@@ -34,5 +34,10 @@
       "path": "/api/agents/cron",
       "schedule": "0 14 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 60
+    }
+  }
 }

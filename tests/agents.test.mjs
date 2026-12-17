@@ -51,8 +51,8 @@ await assert.rejects(()=>scanManhattan(async()=>new Response('unavailable',{stat
 console.log('PASS: fixed public aggregate query, seven local days, source receipt and failure handling');
 
 process.env.FREEAI_API_KEY='fixture-only';
-let freeCalls=0;options.freeAiGenerate=async(prompt,model)=>{freeCalls++;assert.equal(model,'auto:free');assert(prompt.includes('public brief'));return {text:'FreeAI candidate',sources:[],reportedModel:'fixture-model'}};
-const freeBody={id:'d52417fe-9e9a-4f2e-a035-5eea37c458fa',role:'manhattan',brief:'public brief',consent:true,provider:'freeai',model:'auto:free'};
+let freeCalls=0;options.freeAiGenerate=async(prompt,model)=>{freeCalls++;assert.equal(model,'nemotron-3.5-lightning-free');assert(prompt.includes('public brief'));return {text:'FreeAI candidate',sources:[],reportedModel:'fixture-model'}};
+const freeBody={id:'d52417fe-9e9a-4f2e-a035-5eea37c458fa',role:'manhattan',brief:'public brief',consent:true,provider:'freeai',model:'nemotron-3.5-lightning-free'};
 assert.equal((await invoke('POST','/api/agents/run',freeBody)).status,400);
 assert.equal((await invoke('POST','/api/agents/run',{...freeBody,publicOnly:true,model:'arbitrary'})).status,400);
 assert.equal(freeCalls,0);
