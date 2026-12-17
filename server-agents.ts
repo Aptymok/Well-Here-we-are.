@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {freeAiConfigured,freeAiModels,validFreeAiModel,analyzePublicBrief} from './server-freeai.ts';
+import {freeAiConfigured,freeAiModels,validFreeAiModel,analyzePublicBrief,freeAiErrorMessage} from './server-freeai.ts';
 import type { Express, Request, Response } from 'express';
 import { Archive, WriteConflict } from './persistence.ts';
 import { observeSfi } from './server-command.ts';
@@ -95,7 +95,7 @@ export function registerAgentRoutes(app:Express,options:Options,phase:'schedule'
       if(!result.text.trim())throw Error('Empty response');
       const sources=result.sources.filter(s=>/^https:\/\//i.test(s.uri)).slice(0,30).map(s=>({title:bounded(s.title,300),uri:bounded(s.uri,2000)}));
       outcome={status:'CANDIDATE',result:{text:bounded(result.text,24000),sources},...(!publicScan&&provider==='freeai'?{reason:'FreeAI: análisis del encargo sin búsqueda web; no hay fuentes verificadas.',reportedModel:'reportedModel' in result?String(result.reportedModel):'UNKNOWN'}:roles[role].search&&!sources.length?{reason:'No grounding sources returned; claims remain unverified'}:{})};
-    }catch{outcome={status:'FAILED',reason:'Source or provider did not return a usable result; no external effect or RETURN confirmed.'};}
+    }catch(e){outcome={status:'FAILED',reason:!publicScan&&provider==='freeai'?freeAiErrorMessage(e):'Source or provider did not return a usable result; no external effect or RETURN confirmed.'};}
     const run=await change(d=>{const r=d.runs.find(x=>x.id===id);if(!r||r.status!=='RUNNING')throw Error('Reservation no longer active');Object.assign(r,outcome,{endedAt:now()});return r;});
     return {run,existing:false} as const;
   }

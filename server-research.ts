@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type {Express,Request,Response} from 'express';
 import {Archive,WriteConflict} from './persistence.ts';
-import {analyzePublicPacket,freeAiConfigured,freeAiModels,defaultFreeAiModel,validFreeAiModel,probeFreeAi} from './server-freeai.ts';
+import {analyzePublicPacket,freeAiConfigured,freeAiModels,defaultFreeAiModel,validFreeAiModel,probeFreeAi,freeAiErrorMessage} from './server-freeai.ts';
 type Source={title:string;uri:string};
 type Packet={id:string;runId:string;variant?:'baseline'|'contrast';title:string;content:string;sources:Source[];createdAt:string;digest:string;revokedAt?:string};
 type Review={id:string;decision:'DEVELOP'|'NEEDS_EVIDENCE'|'ARCHIVE';note:string;at:string};
@@ -60,7 +60,7 @@ export function createResearchExchange(archive:Archive,freeAiAnalyze=analyzePubl
    const model=req.body?.model;
    if(!validFreeAiModel(model))return res.status(400).json({error:'Modelo no disponible'});
    if(!freeAiConfigured())return res.status(409).json({error:'Falta configurar FreeAI'});
-   try{return res.json(await probeFreeAi(model))}catch{return res.status(502).json({error:'FreeAI no devolvió una respuesta válida; revisa token, cuota o modelo.'})}
+   try{return res.json(await probeFreeAi(model))}catch(e){return res.status(502).json({error:freeAiErrorMessage(e)})}
   }));
   app.post('/api/research/freeai',wrap(async(req,res)=>{
    const {packetId,requestId,confirmed,model=defaultFreeAiModel}=req.body||{};
@@ -73,7 +73,7 @@ export function createResearchExchange(archive:Archive,freeAiAnalyze=analyzePubl
    if(!packet)return res.status(400).json({error:'Active founder-released public packet required'});
    if(!freeAiConfigured())return res.status(409).json({error:'FreeAI API token not configured'});
    if(before.candidates.length>=500)return res.status(409).json({error:'Archivo lleno'});
-   const result=await freeAiAnalyze({content:packet.content,sources:packet.sources},fetch,model);
+   let result:Awaited<ReturnType<typeof analyzePublicPacket>>;try{result=await freeAiAnalyze({content:packet.content,sources:packet.sources},fetch,model)}catch(e){return res.status(502).json({error:freeAiErrorMessage(e)})}
    const receipt=await update((_s,e)=>{
     const existing=e.candidates.find(c=>c.requestId===requestId);
     if(existing){if(existing.packetId!==packetId||existing.origin!=='FREEAI_PUBLIC_PACKET'||(existing.requestedModel||defaultFreeAiModel)!==model)throw Error('Request conflict');return{id:existing.id,existing:true,published:false};}

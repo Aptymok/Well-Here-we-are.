@@ -13,17 +13,26 @@ export const freeAiModels=[
 ] as const;
 export const defaultFreeAiModel=freeAiModels[0].id;
 export const validFreeAiModel=(id:unknown):id is string=>typeof id==='string'&&freeAiModels.some(x=>x.id===id);
+export class FreeAiError extends Error {
+ readonly reason:string;
+ constructor(reason:string){super(reason);this.name='FreeAiError';this.reason=reason}
+}
+export const freeAiErrorMessage=(e:unknown)=>e instanceof FreeAiError?e.reason:'FreeAI: respuesta no interpretable o error de red.';
 export const freeAiConfigured=()=>Boolean(process.env.FREEAI_API_KEY?.trim());
 async function complete(model:string,system:string,prompt:string,fetcher:typeof fetch=fetch,maxTokens=1600){
  if(!validFreeAiModel(model))throw Error('Modelo FreeAI no permitido');
  const key=process.env.FREEAI_API_KEY?.trim();
  if(!key)throw Error('FreeAI is not configured');
  if(prompt.length>32000)throw Error('Public input exceeds limit');
- const response=await fetcher(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:prompt}]})});
- if(!response.ok)throw Error('FreeAI request failed');
+ let response:Response;
+ try{response=await fetcher(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:prompt}]})})}catch(e){throw new FreeAiError(e instanceof Error&&(e.name==='TimeoutError'||e.name==='AbortError')?'FreeAI: tiempo de respuesta agotado.':'FreeAI: no se pudo conectar al proveedor.')}
+ if(!response.ok){
+  const messages:Record<number,string>={400:'Solicitud rechazada por el proveedor',401:'Credencial rechazada',403:'Acceso de la credencial o modelo denegado',404:'Servicio o modelo no encontrado',429:'Cuota o límite de solicitudes alcanzado'};
+  throw new FreeAiError('FreeAI · HTTP '+response.status+': '+(messages[response.status]||'Error del proveedor')+'.');
+ }
  const raw=await response.text();if(raw.length>200000)throw Error('Oversized response');
- const reply=JSON.parse(raw),analysis=reply?.choices?.[0]?.message?.content,reportedModel=reply?.model;
- if(typeof analysis!=='string'||!analysis.trim()||analysis.length>12000)throw Error('No bounded model response');
+ let reply:any;try{reply=JSON.parse(raw)}catch{throw new FreeAiError('FreeAI: respuesta no JSON.')};const analysis=reply?.choices?.[0]?.message?.content,reportedModel=reply?.model;
+ if(typeof analysis!=='string'||!analysis.trim()||analysis.length>12000)throw new FreeAiError('FreeAI: respondió sin texto utilizable.');
  return{analysis:analysis.trim(),reportedModel:typeof reportedModel==='string'?reportedModel.slice(0,180):'UNKNOWN',requestedModel:model};
 }
 export async function analyzePublicPacket(packet:FreeAiPacket,fetcher:typeof fetch=fetch,model:string=defaultFreeAiModel){
@@ -34,6 +43,6 @@ export async function analyzePublicBrief(prompt:string,model:string,fetcher:type
  return {text:result.analysis,sources:[],reportedModel:result.reportedModel};
 }
 export async function probeFreeAi(model:string,fetcher:typeof fetch=fetch){
- const result=await complete(model,'Reply with a short acknowledgement.','WELL public connectivity test. No personal data.',fetcher,128);
+ const result=await complete(model,'Reply with a short acknowledgement.','WELL public connectivity test. No personal data.',fetcher,1024);
  return {requestedModel:result.requestedModel,reportedModel:result.reportedModel,observedAt:new Date().toISOString()};
 }

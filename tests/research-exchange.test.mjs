@@ -73,7 +73,8 @@ const called=await analyzePublicPacket({content:'Synthetic fixture',sources:[{ti
  return new Response(JSON.stringify({model:'fixture-model',choices:[{message:{content:'Fixture output'}}]}));
 });
 assert.equal(called.reportedModel,'fixture-model');assert.equal(called.analysis,'Fixture output');
-await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>new Response('',{status:429})));
+await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>new Response('',{status:429})),/HTTP 429/);
+await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>new Response('do not expose secret payload',{status:401})),/HTTP 401: Credencial rechazada/);
 const {probeFreeAi,analyzePublicBrief}=await import('../server-freeai.ts');
 const probe=await probeFreeAi('auto:free',async(_url,init)=>{const r=JSON.parse(init.body);assert.equal(r.model,'auto:free');assert.equal(r.messages[1].content,'WELL public connectivity test. No personal data.');return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'OK'}}]}));});
 assert.equal(probe.reportedModel,'actual-model');
