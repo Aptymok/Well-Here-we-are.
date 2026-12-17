@@ -43,3 +43,35 @@ assert.equal(data.actions.length,0);
 assert.equal(data.returns.length,0);
 assert.equal(data.operations.length,0);
 console.log('PASS: private editorial review, append-only history, stable retry, no validation, no institutional RETURN or publication.');
+
+const fakeKey='fixture-token-never-network';
+process.env.FREEAI_API_KEY=fakeKey;
+let calls=0;
+const fakeExchange=createResearchExchange(archive,async packet=>{
+ calls++;assert.equal(packet.content,'public observation');assert.equal(Object.keys(packet).sort().join(','),'content,sources');assert(!JSON.stringify(packet).includes('PRIVATE'));
+ return {analysis:'Candidate only',reportedModel:'fixture-model',requestedModel:'auto/coding:free'};
+});
+fakeExchange.register(app);
+const fresh=(await invoke('POST','/api/research/release',{runId:'public',confirmed:true})).payload.packet;
+const body={packetId:fresh.id,requestId:'9f8f19e0-c6ef-4ce0-a3ec-8000b08012ac',confirmed:true};
+assert.equal((await invoke('POST','/api/research/freeai',{...body,confirmed:false})).status,400);
+assert.equal((await invoke('POST','/api/research/freeai',{...body,packetId:released.id})).status,400);
+assert.equal(calls,0);
+const f=(await invoke('POST','/api/research/freeai',body)).payload;
+assert.equal(f.published,false);
+assert.equal((await invoke('POST','/api/research/freeai',body)).payload.id,f.id);assert.equal(calls,1);
+assert.equal(data.researchExchange.candidates.find(c=>c.id===f.id).epistemic,'DECLARED');
+assert.equal(data.researchExchange.candidates.find(c=>c.id===f.id).origin,'FREEAI_PUBLIC_PACKET');
+assert.equal(data.returns.length,0);
+const {analyzePublicPacket}=await import('../server-freeai.ts');
+const called=await analyzePublicPacket({content:'Synthetic fixture',sources:[{title:'Fixture',uri:'https://example.org'}]},async(url,init)=>{
+ assert.equal(url,'https://www.freeai.com/api/v1/chat/completions');
+ assert.equal(init.headers.Authorization,'Bearer '+fakeKey);
+ const request=JSON.parse(init.body);assert.equal(request.model,'auto/coding:free');assert(!init.body.includes(fakeKey));assert(request.messages[1].content.includes('Synthetic fixture'));
+ return new Response(JSON.stringify({model:'fixture-model',choices:[{message:{content:'Fixture output'}}]}));
+});
+assert.equal(called.reportedModel,'fixture-model');assert.equal(called.analysis,'Fixture output');
+await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>new Response('',{status:429})));
+delete process.env.FREEAI_API_KEY;
+await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>{throw Error('must not call')}));
+console.log('PASS: FreeAI explicit consent, released-only boundary, idempotent receipt, provider request fixture, blocked token and provider failure');

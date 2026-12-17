@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
 import type {Express,Request,Response} from 'express';
 import {Archive,WriteConflict} from './persistence.ts';
+import {analyzePublicPacket,freeAiConfigured} from './server-freeai.ts';
 type Source={title:string;uri:string};
 type Packet={id:string;runId:string;variant?:'baseline'|'contrast';title:string;content:string;sources:Source[];createdAt:string;digest:string;revokedAt?:string};
 type Review={id:string;decision:'DEVELOP'|'NEEDS_EVIDENCE'|'ARCHIVE';note:string;at:string};
-type Candidate={id:string;requestId:string;packetId?:string;title:string;question:string;analysis:string;limitations:string;returnPlan:string;sources:Source[];institutionalRef?:string;createdAt:string;digest:string;epistemic:'DECLARED';reviews?:Review[];};
+type Candidate={id:string;requestId:string;packetId?:string;title:string;question:string;analysis:string;limitations:string;returnPlan:string;sources:Source[];institutionalRef?:string;createdAt:string;digest:string;epistemic:'DECLARED';reviews?:Review[];origin?:'FREEAI_PUBLIC_PACKET';};
 type Exchange={packets:Packet[];candidates:Candidate[]};
 type State={actions:unknown[];decisions:unknown[];returns:unknown[];operations:unknown[];agentDesk?:{runs:{id:string;origin:string;status:string;contrast?:{text:string;sources:Source[]};contrastStatus?:string;result?:{text:string;sources:Source[]}}[]};researchExchange?:Exchange};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,7 +20,7 @@ export const researchMcpTools=[
  {name:'research_packets',description:'Read only public-source research packets explicitly released by the founder for external agents. Never returns private journal or unshared runs.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
  {name:'submit_research_candidate',description:'File private unverified research (or a response to a released packet) for founder review. Institutional reference is a declared reference, not an independently validated receipt. Never publishes, adopts, or executes SFI.',inputSchema:{type:'object',properties:{requestId:{type:'string',description:'Stable UUID for retry idempotency'},packetId:{type:'string',description:'Optional released packet ID'},title:{type:'string',maxLength:140},question:{type:'string',maxLength:600},analysis:{type:'string',maxLength:14000},limitations:{type:'string',maxLength:3000},returnPlan:{type:'string',maxLength:2000},institutionalRef:{type:'string',maxLength:500},sources:{type:'array',minItems:1,maxItems:20,items:{type:'object',properties:{title:{type:'string'},uri:{type:'string'}},required:['title','uri'],additionalProperties:false}}},required:['requestId','title','question','analysis','limitations','returnPlan','sources'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}}
 ];
-export function createResearchExchange(archive:Archive){
+export function createResearchExchange(archive:Archive,freeAiAnalyze=analyzePublicPacket){
  const load=()=>archive.read<State>('command-store',()=>({actions:[],decisions:[],returns:[],operations:[]}),v=>{const s=v as State;if(!s||!Array.isArray(s.actions)||!Array.isArray(s.decisions)||!Array.isArray(s.returns)||!Array.isArray(s.operations))throw Error('Invalid command archive');if(s.researchExchange&&(!Array.isArray(s.researchExchange.packets)||!Array.isArray(s.researchExchange.candidates)))throw Error('Invalid exchange');return s});
  const get=(s:State)=>s.researchExchange??(s.researchExchange={packets:[],candidates:[]});
  async function update<T>(fn:(s:State,e:Exchange)=>T){for(let i=0;i<5;i++){const s=await load();const r=fn(s,get(s));try{await archive.save('command-store',s);return r}catch(e){if(!(e instanceof WriteConflict)||i===4)throw e}}throw Error('Conflict')}
@@ -39,7 +40,7 @@ export function createResearchExchange(archive:Archive){
  }
  function register(app:Express){
   const wrap=(fn:(req:Request,res:Response)=>Promise<unknown>)=>async(req:Request,res:Response)=>{res.setHeader('Cache-Control','no-store');if(req.get('Sec-Fetch-Site')==='cross-site')return res.status(403).json({error:'Cross-origin request denied'});if(req.method==='POST'&&!req.is('application/json'))return res.status(415).json({error:'JSON required'});try{await fn(req,res)}catch(e){if(!res.headersSent)res.status(e instanceof WriteConflict?409:400).json({error:'Exchange operation rejected or not persisted.'})}};
-  app.get('/api/research/state',wrap(async(_req,res)=>{const s=await load();return res.json({packets:get(s).packets,candidates:get(s).candidates,eligibleRuns:(s.agentDesk?.runs||[]).filter(r=>r.origin!=='manual'&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE'&&r.result?.sources?.length).map(r=>({id:r.id,text:r.result!.text,sources:r.result!.sources,contrast:r.contrastStatus==='COMPLETE'?r.contrast:undefined}))})}));
+  app.get('/api/research/state',wrap(async(_req,res)=>{const s=await load();return res.json({freeAiConfigured:freeAiConfigured(),packets:get(s).packets,candidates:get(s).candidates,eligibleRuns:(s.agentDesk?.runs||[]).filter(r=>r.origin!=='manual'&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE'&&r.result?.sources?.length).map(r=>({id:r.id,text:r.result!.text,sources:r.result!.sources,contrast:r.contrastStatus==='COMPLETE'?r.contrast:undefined}))})}));
   app.post('/api/research/release',wrap(async(req,res)=>{
    if(req.body?.confirmed!==true)return res.status(400).json({error:'Explicit release confirmation required'});
    const id=text(req.body?.runId,100);const variant=req.body?.includeContrast===true?'contrast':'baseline';
@@ -53,6 +54,28 @@ export function createResearchExchange(archive:Archive){
    });return res.json({packet});
   }));
   app.post('/api/research/revoke',wrap(async(req,res)=>{const id=text(req.body?.id,100);const r=await update((_s,e)=>{const p=e.packets.find(x=>x.id===id);if(!p)throw Error('Packet missing');p.revokedAt??=now();return{revoked:true}});return res.json(r)}));
+  // The founder explicitly authorizes a separate external disclosure of an already released public packet.
+  // This route is not exposed over MCP; no arbitrary prompts or private archive contents are forwarded.
+  app.post('/api/research/freeai',wrap(async(req,res)=>{
+   const {packetId,requestId,confirmed}=req.body||{};
+   if(confirmed!==true||typeof packetId!=='string'||!uuid.test(packetId)||typeof requestId!=='string'||!uuid.test(requestId))return res.status(400).json({error:'Explicit FreeAI consent and valid packet/request IDs required'});
+   const before=get(await load());
+   const prior=before.candidates.find(c=>c.requestId===requestId);
+   if(prior){if(prior.packetId!==packetId||prior.origin!=='FREEAI_PUBLIC_PACKET')return res.status(409).json({error:'Request ID conflict'});return res.json({id:prior.id,existing:true,published:false});}
+   const packet=before.packets.find(p=>p.id===packetId&&!p.revokedAt);
+   if(!packet)return res.status(400).json({error:'Active founder-released public packet required'});
+   if(!freeAiConfigured())return res.status(409).json({error:'FreeAI API token not configured'});
+   const result=await freeAiAnalyze({content:packet.content,sources:packet.sources});
+   const receipt=await update((_s,e)=>{
+    const existing=e.candidates.find(c=>c.requestId===requestId);
+    if(existing){if(existing.packetId!==packetId||existing.origin!=='FREEAI_PUBLIC_PACKET')throw Error('Request conflict');return{id:existing.id,existing:true,published:false};}
+    if(!e.packets.some(p=>p.id===packetId&&!p.revokedAt)||e.candidates.length>=500)throw Error('Packet revoked or inbox full');
+    const content={packetId,title:'FreeAI · '+packet.title,question:'¿Qué hipótesis y contraste justifican estas observaciones?',analysis:'Modelo solicitado: '+result.requestedModel+'; modelo reportado: '+result.reportedModel+'.\n\n'+result.analysis,limitations:'Interpretación generada por un proveedor externo; no realizó una observación independiente ni verificó fuentes. Las fuentes corresponden al paquete original.',returnPlan:'Verificar la interpretación contra los datos originales, contrastar una hipótesis y documentar evidencia independiente.',sources:packet.sources};
+    const c:Candidate={id:crypto.randomUUID(),requestId,...content,digest:digest(content),createdAt:now(),epistemic:'DECLARED',origin:'FREEAI_PUBLIC_PACKET'};
+    e.candidates.unshift(c);return{id:c.id,existing:false,published:false};
+   });
+   return res.json(receipt);
+  }));
   // Editorial disposition is founder-only and append-only. It is not an institutional RETURN.
   app.post('/api/research/review',wrap(async(req,res)=>{
    const {id,requestId,decision}=req.body||{};
