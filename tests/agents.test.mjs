@@ -49,3 +49,16 @@ assert.ok(scan.text.includes('Fixture problem: 12 solicitudes'));
 assert.ok(scan.text.includes('RETURN pendiente'));
 await assert.rejects(()=>scanManhattan(async()=>new Response('unavailable',{status:503})));
 console.log('PASS: fixed public aggregate query, seven local days, source receipt and failure handling');
+
+process.env.FREEAI_API_KEY='fixture-only';
+let freeCalls=0;options.freeAiGenerate=async(prompt,model)=>{freeCalls++;assert.equal(model,'auto:free');assert(prompt.includes('public brief'));return {text:'FreeAI candidate',sources:[],reportedModel:'fixture-model'}};
+const freeBody={id:'d52417fe-9e9a-4f2e-a035-5eea37c458fa',role:'manhattan',brief:'public brief',consent:true,provider:'freeai',model:'auto:free'};
+assert.equal((await invoke('POST','/api/agents/run',freeBody)).status,400);
+assert.equal((await invoke('POST','/api/agents/run',{...freeBody,publicOnly:true,model:'arbitrary'})).status,400);
+assert.equal(freeCalls,0);
+const freeRun=await invoke('POST','/api/agents/run',{...freeBody,publicOnly:true});
+assert.equal(freeRun.payload.run.status,'CANDIDATE');assert.equal(freeRun.payload.run.reportedModel,'fixture-model');assert.deepEqual(freeRun.payload.run.result.sources,[]);
+assert.equal((await invoke('POST','/api/agents/run',{...freeBody,publicOnly:true})).payload.existing,true);
+assert.equal((await invoke('POST','/api/agents/run',{...freeBody,publicOnly:true,model:'auto/coding:free'})).status,409);assert.equal(freeCalls,1);
+delete process.env.FREEAI_API_KEY;
+console.log('PASS: FreeAI public consent, model allowlist, provider receipt, no grounded sources, idempotency');

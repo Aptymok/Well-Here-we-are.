@@ -1,11 +1,11 @@
 import crypto from 'node:crypto';
 import type {Express,Request,Response} from 'express';
 import {Archive,WriteConflict} from './persistence.ts';
-import {analyzePublicPacket,freeAiConfigured} from './server-freeai.ts';
+import {analyzePublicPacket,freeAiConfigured,freeAiModels,defaultFreeAiModel,validFreeAiModel,probeFreeAi} from './server-freeai.ts';
 type Source={title:string;uri:string};
 type Packet={id:string;runId:string;variant?:'baseline'|'contrast';title:string;content:string;sources:Source[];createdAt:string;digest:string;revokedAt?:string};
 type Review={id:string;decision:'DEVELOP'|'NEEDS_EVIDENCE'|'ARCHIVE';note:string;at:string};
-type Candidate={id:string;requestId:string;packetId?:string;title:string;question:string;analysis:string;limitations:string;returnPlan:string;sources:Source[];institutionalRef?:string;createdAt:string;digest:string;epistemic:'DECLARED';reviews?:Review[];origin?:'FREEAI_PUBLIC_PACKET';};
+type Candidate={id:string;requestId:string;packetId?:string;title:string;question:string;analysis:string;limitations:string;returnPlan:string;sources:Source[];institutionalRef?:string;createdAt:string;digest:string;epistemic:'DECLARED';reviews?:Review[];origin?:'FREEAI_PUBLIC_PACKET';requestedModel?:string;reportedModel?:string;};
 type Exchange={packets:Packet[];candidates:Candidate[]};
 type State={actions:unknown[];decisions:unknown[];returns:unknown[];operations:unknown[];agentDesk?:{runs:{id:string;origin:string;status:string;contrast?:{text:string;sources:Source[]};contrastStatus?:string;result?:{text:string;sources:Source[]}}[]};researchExchange?:Exchange};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,10 +40,10 @@ export function createResearchExchange(archive:Archive,freeAiAnalyze=analyzePubl
  }
  function register(app:Express){
   const wrap=(fn:(req:Request,res:Response)=>Promise<unknown>)=>async(req:Request,res:Response)=>{res.setHeader('Cache-Control','no-store');if(req.get('Sec-Fetch-Site')==='cross-site')return res.status(403).json({error:'Cross-origin request denied'});if(req.method==='POST'&&!req.is('application/json'))return res.status(415).json({error:'JSON required'});try{await fn(req,res)}catch(e){if(!res.headersSent)res.status(e instanceof WriteConflict?409:400).json({error:'Exchange operation rejected or not persisted.'})}};
-  app.get('/api/research/state',wrap(async(_req,res)=>{const s=await load();return res.json({freeAiConfigured:freeAiConfigured(),packets:get(s).packets,candidates:get(s).candidates,eligibleRuns:(s.agentDesk?.runs||[]).filter(r=>r.origin!=='manual'&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE'&&r.result?.sources?.length).map(r=>({id:r.id,text:r.result!.text,sources:r.result!.sources,contrast:r.contrastStatus==='COMPLETE'?r.contrast:undefined}))})}));
+  app.get('/api/research/state',wrap(async(_req,res)=>{const s=await load();return res.json({freeAiConfigured:freeAiConfigured(),freeAiModels,packets:get(s).packets,candidates:get(s).candidates,eligibleRuns:(s.agentDesk?.runs||[]).filter(r=>r.origin!=='manual'&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE'&&r.result?.sources?.length).map(r=>({id:r.id,text:r.result!.text,sources:r.result!.sources,contrast:r.contrastStatus==='COMPLETE'?r.contrast:undefined}))})}));
   app.post('/api/research/release',wrap(async(req,res)=>{
    if(req.body?.confirmed!==true)return res.status(400).json({error:'Explicit release confirmation required'});
-   const id=text(req.body?.runId,100);const variant=req.body?.includeContrast===true?'contrast':'baseline';
+   const id=text(req.body?.runId,100);const variant: 'contrast'|'baseline'=req.body?.includeContrast===true?'contrast':'baseline';
    const packet=await update((s,e)=>{
     const prior=e.packets.find(p=>p.runId===id&&(p.variant||'baseline')===variant&&!p.revokedAt);if(prior)return prior;
     const run=s.agentDesk?.runs.find(r=>r.id===id&&['daily','on-demand'].includes(r.origin)&&r.status==='CANDIDATE');if(!run?.result)throw Error('Only completed public-source observations may be released');
@@ -56,22 +56,30 @@ export function createResearchExchange(archive:Archive,freeAiAnalyze=analyzePubl
   app.post('/api/research/revoke',wrap(async(req,res)=>{const id=text(req.body?.id,100);const r=await update((_s,e)=>{const p=e.packets.find(x=>x.id===id);if(!p)throw Error('Packet missing');p.revokedAt??=now();return{revoked:true}});return res.json(r)}));
   // The founder explicitly authorizes a separate external disclosure of an already released public packet.
   // This route is not exposed over MCP; no arbitrary prompts or private archive contents are forwarded.
+  app.post('/api/research/freeai-probe',wrap(async(req,res)=>{
+   const model=req.body?.model;
+   if(!validFreeAiModel(model))return res.status(400).json({error:'Modelo no disponible'});
+   if(!freeAiConfigured())return res.status(409).json({error:'Falta configurar FreeAI'});
+   try{return res.json(await probeFreeAi(model))}catch{return res.status(502).json({error:'FreeAI no devolvió una respuesta válida; revisa token, cuota o modelo.'})}
+  }));
   app.post('/api/research/freeai',wrap(async(req,res)=>{
-   const {packetId,requestId,confirmed}=req.body||{};
+   const {packetId,requestId,confirmed,model=defaultFreeAiModel}=req.body||{};
+   if(!validFreeAiModel(model))return res.status(400).json({error:"Modelo no disponible"});
    if(confirmed!==true||typeof packetId!=='string'||!uuid.test(packetId)||typeof requestId!=='string'||!uuid.test(requestId))return res.status(400).json({error:'Explicit FreeAI consent and valid packet/request IDs required'});
    const before=get(await load());
    const prior=before.candidates.find(c=>c.requestId===requestId);
-   if(prior){if(prior.packetId!==packetId||prior.origin!=='FREEAI_PUBLIC_PACKET')return res.status(409).json({error:'Request ID conflict'});return res.json({id:prior.id,existing:true,published:false});}
+   if(prior){if(prior.packetId!==packetId||prior.origin!=='FREEAI_PUBLIC_PACKET'||(prior.requestedModel||defaultFreeAiModel)!==model)return res.status(409).json({error:'Request ID conflict'});return res.json({id:prior.id,existing:true,published:false});}
    const packet=before.packets.find(p=>p.id===packetId&&!p.revokedAt);
    if(!packet)return res.status(400).json({error:'Active founder-released public packet required'});
    if(!freeAiConfigured())return res.status(409).json({error:'FreeAI API token not configured'});
-   const result=await freeAiAnalyze({content:packet.content,sources:packet.sources});
+   if(before.candidates.length>=500)return res.status(409).json({error:'Archivo lleno'});
+   const result=await freeAiAnalyze({content:packet.content,sources:packet.sources},fetch,model);
    const receipt=await update((_s,e)=>{
     const existing=e.candidates.find(c=>c.requestId===requestId);
-    if(existing){if(existing.packetId!==packetId||existing.origin!=='FREEAI_PUBLIC_PACKET')throw Error('Request conflict');return{id:existing.id,existing:true,published:false};}
+    if(existing){if(existing.packetId!==packetId||existing.origin!=='FREEAI_PUBLIC_PACKET'||(existing.requestedModel||defaultFreeAiModel)!==model)throw Error('Request conflict');return{id:existing.id,existing:true,published:false};}
     if(!e.packets.some(p=>p.id===packetId&&!p.revokedAt)||e.candidates.length>=500)throw Error('Packet revoked or inbox full');
     const content={packetId,title:'FreeAI · '+packet.title,question:'¿Qué hipótesis y contraste justifican estas observaciones?',analysis:'Modelo solicitado: '+result.requestedModel+'; modelo reportado: '+result.reportedModel+'.\n\n'+result.analysis,limitations:'Interpretación generada por un proveedor externo; no realizó una observación independiente ni verificó fuentes. Las fuentes corresponden al paquete original.',returnPlan:'Verificar la interpretación contra los datos originales, contrastar una hipótesis y documentar evidencia independiente.',sources:packet.sources};
-    const c:Candidate={id:crypto.randomUUID(),requestId,...content,digest:digest(content),createdAt:now(),epistemic:'DECLARED',origin:'FREEAI_PUBLIC_PACKET'};
+    const c:Candidate={id:crypto.randomUUID(),requestId,...content,digest:digest(content),createdAt:now(),epistemic:'DECLARED',origin:'FREEAI_PUBLIC_PACKET',requestedModel:result.requestedModel,reportedModel:result.reportedModel};
     e.candidates.unshift(c);return{id:c.id,existing:false,published:false};
    });
    return res.json(receipt);

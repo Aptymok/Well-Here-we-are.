@@ -47,18 +47,20 @@ console.log('PASS: private editorial review, append-only history, stable retry, 
 const fakeKey='fixture-token-never-network';
 process.env.FREEAI_API_KEY=fakeKey;
 let calls=0;
-const fakeExchange=createResearchExchange(archive,async packet=>{
+const fakeExchange=createResearchExchange(archive,async (packet,_fetcher,model)=>{
  calls++;assert.equal(packet.content,'public observation');assert.equal(Object.keys(packet).sort().join(','),'content,sources');assert(!JSON.stringify(packet).includes('PRIVATE'));
- return {analysis:'Candidate only',reportedModel:'fixture-model',requestedModel:'auto/coding:free'};
+ return {analysis:'Candidate only',reportedModel:'fixture-model',requestedModel:model};
 });
 fakeExchange.register(app);
 const fresh=(await invoke('POST','/api/research/release',{runId:'public',confirmed:true})).payload.packet;
 const body={packetId:fresh.id,requestId:'9f8f19e0-c6ef-4ce0-a3ec-8000b08012ac',confirmed:true};
 assert.equal((await invoke('POST','/api/research/freeai',{...body,confirmed:false})).status,400);
 assert.equal((await invoke('POST','/api/research/freeai',{...body,packetId:released.id})).status,400);
+assert.equal((await invoke('POST','/api/research/freeai',{...body,model:'arbitrary'})).status,400);
 assert.equal(calls,0);
 const f=(await invoke('POST','/api/research/freeai',body)).payload;
 assert.equal(f.published,false);
+assert.equal((await invoke('POST','/api/research/freeai',{...body,model:'auto:free'})).status,409);
 assert.equal((await invoke('POST','/api/research/freeai',body)).payload.id,f.id);assert.equal(calls,1);
 assert.equal(data.researchExchange.candidates.find(c=>c.id===f.id).epistemic,'DECLARED');
 assert.equal(data.researchExchange.candidates.find(c=>c.id===f.id).origin,'FREEAI_PUBLIC_PACKET');
@@ -72,6 +74,12 @@ const called=await analyzePublicPacket({content:'Synthetic fixture',sources:[{ti
 });
 assert.equal(called.reportedModel,'fixture-model');assert.equal(called.analysis,'Fixture output');
 await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>new Response('',{status:429})));
+const {probeFreeAi,analyzePublicBrief}=await import('../server-freeai.ts');
+const probe=await probeFreeAi('auto:free',async(_url,init)=>{const r=JSON.parse(init.body);assert.equal(r.model,'auto:free');assert.equal(r.messages[1].content,'WELL public connectivity test. No personal data.');return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'OK'}}]}));});
+assert.equal(probe.reportedModel,'actual-model');
+const briefResult=await analyzePublicBrief('public-only','auto:free',async(_url,init)=>{assert.equal(JSON.parse(init.body).model,'auto:free');return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'Output'}}]}));});
+assert.deepEqual(briefResult.sources,[]);assert.equal(briefResult.reportedModel,'actual-model');
+await assert.rejects(()=>probeFreeAi('arbitrary',async()=>{throw Error('must never call')}));
 delete process.env.FREEAI_API_KEY;
 await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>{throw Error('must not call')}));
 console.log('PASS: FreeAI explicit consent, released-only boundary, idempotent receipt, provider request fixture, blocked token and provider failure');
