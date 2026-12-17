@@ -69,14 +69,14 @@ const {analyzePublicPacket}=await import('../server-freeai.ts');
 const called=await analyzePublicPacket({content:'Synthetic fixture',sources:[{title:'Fixture',uri:'https://example.org'}]},async(url,init)=>{
  assert.equal(url,'https://www.freeai.com/api/v1/chat/completions');
  assert.equal(init.headers.Authorization,'Bearer '+fakeKey);
- const request=JSON.parse(init.body);assert.equal(request.model,'auto/coding:free');assert(!init.body.includes(fakeKey));assert(request.messages[1].content.includes('Synthetic fixture'));
+ const request=JSON.parse(init.body);assert.equal(request.model,'auto/coding:free');assert(!init.body.includes(fakeKey));assert(request.messages[0].content.includes('Synthetic fixture'));
  return new Response(JSON.stringify({model:'fixture-model',choices:[{message:{content:'Fixture output'}}]}));
 });
 assert.equal(called.reportedModel,'fixture-model');assert.equal(called.analysis,'Fixture output');
 await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>new Response('',{status:429})),/HTTP 429/);
 await assert.rejects(()=>analyzePublicPacket({content:'fixture',sources:[]},async()=>new Response('do not expose secret payload',{status:401})),/HTTP 401: Credencial rechazada/);
 const {probeFreeAi,analyzePublicBrief}=await import('../server-freeai.ts');
-const probe=await probeFreeAi('auto:free',async(_url,init)=>{const r=JSON.parse(init.body);assert.equal(r.model,'auto:free');assert.equal(r.messages[1].content,'WELL public connectivity test. No personal data.');return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'OK'}}]}));});
+const probe=await probeFreeAi('auto:free',async(_url,init)=>{const r=JSON.parse(init.body);assert.equal(r.model,'auto:free');assert(r.messages[0].content.includes('WELL public connectivity test. No personal data.'));assert.equal(r.messages.length,1);assert.equal(r.max_tokens,undefined);return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'OK'}}]}));});
 assert.equal(probe.reportedModel,'actual-model');
 const briefResult=await analyzePublicBrief('public-only','auto:free',async(_url,init)=>{assert.equal(JSON.parse(init.body).model,'auto:free');return new Response(JSON.stringify({model:'actual-model',choices:[{message:{content:'Output'}}]}));});
 assert.deepEqual(briefResult.sources,[]);assert.equal(briefResult.reportedModel,'actual-model');
