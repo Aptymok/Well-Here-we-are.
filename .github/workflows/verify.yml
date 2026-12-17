@@ -35,6 +35,12 @@ jobs:
       - name: Test Daily Field and archive concurrency
         run: bun run test:daily
 
+      - name: Test research exchange, agents and temporal contrast
+        run: |
+          node --experimental-strip-types tests/research-exchange.test.mjs
+          node --experimental-strip-types tests/agents.test.mjs
+          node --experimental-strip-types tests/manhattan-contrast.test.mjs
+
       - name: Type-check
         run: bun run lint
 

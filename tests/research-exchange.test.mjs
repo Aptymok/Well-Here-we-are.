@@ -24,3 +24,22 @@ assert.equal((await invoke('GET','/api/research/state')).payload.candidates[0].e
 await invoke('POST','/api/research/revoke',{id:released.id});assert.deepEqual(await exchange.listPackets(),[]);
 await assert.rejects(()=>exchange.submit({...input,requestId:'e52417fe-9e9a-4f2e-a035-5eea37c458ef'}));
 console.log('PASS: explicit release, private-run exclusion, idempotent candidate, source validation, revocation, no automatic publication');
+
+const reviewId='e52417fe-9e9a-4f2e-a035-5eea37c458ee';
+const review={id:receipt.id,requestId:reviewId,decision:'NEEDS_EVIDENCE',note:'Require independent closure data'};
+assert.equal((await invoke('POST','/api/research/review',{...review,note:''})).status,400);
+assert.equal((await invoke('POST','/api/research/review',{...review,decision:'VALIDATED'})).status,400);
+assert.equal((await invoke('POST','/api/research/review',review)).payload.existing,false);
+assert.equal((await invoke('POST','/api/research/review',review)).payload.existing,true);
+assert.equal((await invoke('POST','/api/research/review',{...review,note:'Changed'})).status,400);
+assert.equal((await invoke('POST','/api/research/review',{...review,requestId:'e52417fe-9e9a-4f2e-a035-5eea37c458ef',decision:'DEVELOP',note:'Closure data located'})).status,200);
+const saved=(await invoke('GET','/api/research/state')).payload.candidates[0];
+assert.deepEqual(saved.reviews.map(x=>x.decision),['NEEDS_EVIDENCE','DEVELOP']);
+assert.equal(saved.epistemic,'DECLARED');
+assert.equal(saved.digest,receipt.digest);
+assert.equal((await exchange.submit(input)).id,receipt.id);
+assert.deepEqual(await exchange.listPackets(),[]);
+assert.equal(data.actions.length,0);
+assert.equal(data.returns.length,0);
+assert.equal(data.operations.length,0);
+console.log('PASS: private editorial review, append-only history, stable retry, no validation, no institutional RETURN or publication.');

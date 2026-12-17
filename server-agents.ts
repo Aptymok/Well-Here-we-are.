@@ -106,7 +106,7 @@ export function registerAgentRoutes(app:Express,options:Options,phase:'schedule'
       if(r.contrastStatus==='RUNNING'&&Date.now()-Date.parse(r.contrastStartedAt||'')<120000)return {existing:true,run:r} as const;
       // The leading category is taken from the persisted public baseline, not user input.
       const lead=r.result.text.match(/mayor cantidad de solicitudes en el periodo:\n([^\n]+?): \d+ solicitudes;/);
-      if(!lead)throw Error('No ranked baseline category');
+      if(!lead){r.contrastStatus='FAILED';return {existing:true,run:r} as const;}
       r.contrastStatus='RUNNING';r.contrastStartedAt=now();return{existing:false,category:lead[1],day:r.day,startedAt:r.contrastStartedAt} as const;
     });
     if(claim.existing)return claim;

@@ -3,7 +3,8 @@ import type {Express,Request,Response} from 'express';
 import {Archive,WriteConflict} from './persistence.ts';
 type Source={title:string;uri:string};
 type Packet={id:string;runId:string;variant?:'baseline'|'contrast';title:string;content:string;sources:Source[];createdAt:string;digest:string;revokedAt?:string};
-type Candidate={id:string;requestId:string;packetId?:string;title:string;question:string;analysis:string;limitations:string;returnPlan:string;sources:Source[];institutionalRef?:string;createdAt:string;digest:string;epistemic:'DECLARED';};
+type Review={id:string;decision:'DEVELOP'|'NEEDS_EVIDENCE'|'ARCHIVE';note:string;at:string};
+type Candidate={id:string;requestId:string;packetId?:string;title:string;question:string;analysis:string;limitations:string;returnPlan:string;sources:Source[];institutionalRef?:string;createdAt:string;digest:string;epistemic:'DECLARED';reviews?:Review[];};
 type Exchange={packets:Packet[];candidates:Candidate[]};
 type State={actions:unknown[];decisions:unknown[];returns:unknown[];operations:unknown[];agentDesk?:{runs:{id:string;origin:string;status:string;contrast?:{text:string;sources:Source[]};contrastStatus?:string;result?:{text:string;sources:Source[]}}[]};researchExchange?:Exchange};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,6 +53,23 @@ export function createResearchExchange(archive:Archive){
    });return res.json({packet});
   }));
   app.post('/api/research/revoke',wrap(async(req,res)=>{const id=text(req.body?.id,100);const r=await update((_s,e)=>{const p=e.packets.find(x=>x.id===id);if(!p)throw Error('Packet missing');p.revokedAt??=now();return{revoked:true}});return res.json(r)}));
+  // Editorial disposition is founder-only and append-only. It is not an institutional RETURN.
+  app.post('/api/research/review',wrap(async(req,res)=>{
+   const {id,requestId,decision}=req.body||{};
+   if(typeof id!=='string'||!uuid.test(id)||typeof requestId!=='string'||!uuid.test(requestId)||!['DEVELOP','NEEDS_EVIDENCE','ARCHIVE'].includes(decision))return res.status(400).json({error:'Candidate, review UUID and valid editorial decision required'});
+   const note=typeof req.body?.note==='string'?req.body.note.trim():'';
+   if(!note||note.length>2000)return res.status(400).json({error:'Review reason required (up to 2000 characters)'});
+   const result=await update((_s,e)=>{
+    const c=e.candidates.find(x=>x.id===id);if(!c)throw Error('Candidate missing');
+    const reviews=c.reviews??(c.reviews=[]);
+    const prior=reviews.find(x=>x.id===requestId);
+    if(prior){if(prior.decision!==decision||prior.note!==note)throw Error('Review ID conflict');return{review:prior,existing:true};}
+    if(reviews.length>=100)throw Error('Review archive full');
+    const review:Review={id:requestId,decision,note,at:now()};
+    reviews.push(review);return{review,existing:false};
+   });
+   return res.json(result);
+  }));
   // Same bounded validator as MCP. Owner can import a result without a connected MCP client.
   app.post('/api/research/inbox',wrap(async(req,res)=>res.json(await submit(req.body))));
  }

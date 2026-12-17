@@ -18,7 +18,7 @@ process.env.CRON_SECRET='fixture-secret-32-characters-long';
 let h={Authorization:'Bearer '+process.env.CRON_SECRET};
 assert.equal((await invoke('GET','/api/agents/cron',{},h)).payload.status,'DISABLED');
 assert.equal((await invoke('POST','/api/agents/schedule',{enabled:true})).payload.enabled,true);
-assert.equal((await invoke('GET','/api/agents/cron',{},h)).payload.status,'CANDIDATE');assert.equal(calls,2);
+const repeatCronResult=await invoke('GET','/api/agents/cron',{},h);assert.equal(repeatCronResult.payload.status,'CANDIDATE');assert.equal(repeatCronResult.payload.contrastStatus,'FAILED');assert.equal(calls,2);
 assert.equal((await invoke('GET','/api/agents/cron',{},h)).payload.status,'CANDIDATE');assert.equal(calls,2);
 fail=true;assert.equal((await invoke('POST','/api/agents/run',{id:'d52417fe-9e9a-4f2e-a035-5eea37c458ed',role:'curator',brief:'test',consent:true})).payload.run.status,'FAILED');
 configured=false;assert.equal((await invoke('POST','/api/agents/run',{id:'d52417fe-9e9a-4f2e-a035-5eea37c458ee',role:'curator',brief:'test',consent:true})).payload.run.status,'BLOCKED');
