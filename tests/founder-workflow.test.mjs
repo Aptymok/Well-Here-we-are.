@@ -56,6 +56,17 @@ test('owner saves and resumes a private note → project → draft without activ
   const login = await request('/api/admin/login', {method:'POST', data:{password}});
   assert.equal(login.status, 200);
   cookie = login.headers.get('set-cookie').split(';')[0];
+  const beforeNote = await request('/api/founder/projects',{method:'POST',data:{title:'Independent test project',description:'Private institutional goal',nextAction:'Observe'}});
+  assert.equal(beforeNote.status,201);
+  const independent=(await beforeNote.json()).project;
+  const editPath='/api/founder/projects/'+independent.id;
+  assert.equal((await request(editPath,{method:'PATCH',data:{description:'Revised goal'},owner:false})).status,401);
+  assert.equal((await request(editPath,{method:'PATCH',data:{status:'PAUSED',description:'Revised private goal'}})).status,200);
+  assert.equal((await request(editPath,{method:'PATCH',data:{mediaIds:['missing']}})).status,400);
+  assert.equal((await request('/api/founder/notes',{method:'POST',data:{text:'Invalid link',projectId:'missing'}})).status,404);
+  const linkedNote=await request('/api/founder/notes',{method:'POST',data:{text:'Private note directly linked',projectId:independent.id}});
+  assert.equal(linkedNote.status,201);
+  const linked=(await linkedNote.json()).entry;
   const addNote = await request('/api/founder/notes', {method:'POST', data:{text:noteText}});
   assert.equal(addNote.status, 201);
   const {entry: note} = await addNote.json();
@@ -72,14 +83,16 @@ test('owner saves and resumes a private note → project → draft without activ
   const state = await (await request('/api/state')).json();
   assert.equal(state.journeyLogs.find(x => x.id === note.id).rawNote,noteText);
   assert.equal(state.founderProjects.find(x => x.id === project.id).title,projectTitle);
-  assert.equal(state.founderWorkflows.length,1);
-  assert.equal(state.founderWorkflows[0].body,draftText);
+  assert.equal(state.founderWorkflows.length,2);
+  assert.equal(state.founderWorkflows.find(w=>w.noteId===note.id).body,draftText);
+  assert.equal(state.founderProjects.find(p=>p.id===independent.id).status,'PAUSED');
+  assert.equal(state.founderWorkflows.find(w=>w.noteId===linked.id).projectId,independent.id);
   assert.deepEqual(state.articles,[]);
   for (const publicPath of ['/api/state','/feed.xml','/sitemap.xml']) {
     const response = await request(publicPath,{owner:false});
     assert.equal(response.status,200);
     const body = await response.text();
-    for (const privateText of [noteText,projectTitle,draftText,note.id,project.id,'founderProjects','founderWorkflows']) {
+    for (const privateText of [noteText,projectTitle,draftText,note.id,project.id,'Independent test project','Revised private goal','Private note directly linked','founderProjects','founderWorkflows']) {
       assert.equal(body.includes(privateText),false,publicPath + ' exposed ' + privateText);
     }
   }

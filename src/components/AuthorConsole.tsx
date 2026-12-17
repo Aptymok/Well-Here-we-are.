@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { AgentStudio } from './AgentStudio';
 import { ResearchExchange } from './ResearchExchange';
 import { FounderDesk } from './FounderDesk';
+import { ProjectDesk } from './ProjectDesk';
 import { CommandCenter } from './CommandCenter';
 import { PHASES } from '../lib/manhattanRhythm';
 import type { GenerativeCulturalTheme } from '../types';
-import { Compass, Activity, Network, Bot, BookOpen, History, ArrowUpRight, NotebookPen } from 'lucide-react';
+import { Compass, Activity, Network, Bot, BookOpen, History, ArrowUpRight, NotebookPen, FolderOpen } from 'lucide-react';
 import {
   FileText,
   Film,
@@ -36,7 +37,7 @@ interface AuthorConsoleProps {
   onRefreshState: (next: JournalStoreState) => void;
 }
 
-type ConsoleTab = 'research' | 'agents' | 'command' | 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
+type ConsoleTab = 'research' | 'agents' | 'command' | 'projects' | 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
 
 const CATEGORIES: ArticleDispatch['category'][] = [
   'Founder Chronicles',
@@ -91,6 +92,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   onRefreshState,
 }) => {
   const [tab, setTab] = useState<ConsoleTab>('command');
+  const [initialNoteId,setInitialNoteId]=useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -586,7 +588,8 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
       <div className="well-desk-shell"><nav className="well-artifact-grid" aria-label="Founder tools">
         {([
           {id:'command',label:'Command Center',description:'Actions, decisions & RETURN',icon:Activity,image:22,tag:'Operate'},
-          {id:'founder',label:'Founder Desk',description:'Private notes & projects',icon:NotebookPen,image:21,tag:'Create'},
+          {id:'projects',label:'Proyectos',description:(store.founderProjects??[]).length+' proyectos privados',icon:FolderOpen,tag:'Organizar'},
+          {id:'founder',label:'Founder Desk',description:'Notas privadas y borradores',icon:NotebookPen,image:21,tag:'Create'},
           {id:'nodes',label:'Connections',description:store.graphNodes.length+' evidence nodes',icon:Network,image:23,tag:'Connect'},
           {id:'agents',label:'Agents / Manhattan',description:'Research & agent operations',icon:Bot,image:24,tag:'Observe'},
           {id:'research',label:'Research Exchange',description:'SFI · MCP · editorial candidates',icon:ArrowUpRight,tag:'Exchange'},
@@ -594,7 +597,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
           {id:'media',label:'Media archive',description:store.mediaArtifacts.length+' artifacts',icon:ImageIcon,tag:'Collect'},
           {id:'journey',label:'Journey log',description:store.journeyLogs.length+' records',icon:Compass,tag:'Record'},
           {id:'revisions',label:'Revision history',description:store.articleRevisions.length+' revisions',icon:History,tag:'Trace'},
-        ] as const).map(item=>{const Icon=item.icon;return <button key={item.id} type="button" aria-pressed={tab===item.id} onClick={()=>{clearAlerts();setTab(item.id);}} className={'well-artifact '+(tab===item.id?'active':'')+('image' in item?' illustrated':'')}>
+        ] as const).map(item=>{const Icon=item.icon;return <button key={item.id} type="button" aria-pressed={tab===item.id} onClick={()=>{clearAlerts();setInitialNoteId('');setTab(item.id);}} className={'well-artifact '+(tab===item.id?'active':'')+('image' in item?' illustrated':'')}>
           {'image' in item&&<img src={'/images/Designer%20('+item.image+').png'} alt="" loading="lazy"/>}
           <span className="well-artifact-top"><Icon size={21} aria-hidden="true"/><span className="well-meta">{item.tag}</span><ArrowUpRight size={16} aria-hidden="true"/></span>
           <span className="well-artifact-label">{item.label}</span><span className="well-artifact-detail">{item.description}</span>
@@ -605,7 +608,8 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
 
       {tab === 'agents' && <AgentStudio refresh={reloadServerState} />}
       {tab === 'command' && <CommandCenter store={store} />}
-      {tab === 'founder' && <FounderDesk store={store} refresh={reloadServerState} />}
+      {tab === 'founder' && <FounderDesk store={store} refresh={reloadServerState} initialNoteId={initialNoteId}/>}
+      {tab === 'projects' && <ProjectDesk store={store} refresh={reloadServerState} onOpenNote={id=>{setInitialNoteId(id);setTab('founder')}} onAgents={()=>setTab('agents')} onMedia={()=>setTab('media')} onCommand={()=>setTab('command')}/>}
 
       {statusMsg && (
         <div className="p-3.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--accent-verified)] text-xs text-[var(--accent-verified)]">

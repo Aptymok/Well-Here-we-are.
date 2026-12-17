@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import type { FounderProject, JournalStoreState, JourneyLogEntry } from '../types';
+import type { JournalStoreState, JourneyLogEntry } from '../types';
 
 interface Props {
   store: JournalStoreState;
   refresh: () => Promise<void>;
+  initialNoteId?:string;
 }
 
 const field = 'w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 text-sm';
@@ -18,14 +19,13 @@ async function write<T>(url: string, method: 'POST' | 'PUT', body: object): Prom
   return result;
 }
 
-export function FounderDesk({ store, refresh }: Props) {
-  const [noteId, setNoteId] = useState('');
+export function FounderDesk({ store, refresh, initialNoteId='' }: Props) {
+  const initial=store.founderWorkflows?.find(w=>w.noteId===initialNoteId);
+  const [noteId, setNoteId] = useState(initialNoteId);
   const [noteText, setNoteText] = useState('');
-  const [projectId, setProjectId] = useState('');
-  const [projectName, setProjectName] = useState('');
-  const [nextAction, setNextAction] = useState('');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [projectId, setProjectId] = useState(initial?.projectId??'');
+  const [title, setTitle] = useState(initial?.title??'');
+  const [body, setBody] = useState(initial?.body??'');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{text:string; error?:boolean} | null>(null);
   const notes = store.journeyLogs.filter((note) => !note.archivedAt && !note.publishedAt);
@@ -100,22 +100,7 @@ export function FounderDesk({ store, refresh }: Props) {
           </select>
           {!note && <p className="text-sm">Guarda o elige una nota para continuar.</p>}
           {project?.nextAction && <p className="break-words text-sm"><strong>Siguiente acción:</strong> {project.nextAction}</p>}
-          <form className="space-y-2" onSubmit={(event) => {
-            event.preventDefault();
-            void perform(async () => {
-              const { project: created } = await write<{project:FounderProject}>('/api/founder/projects', 'POST', { title:projectName, nextAction });
-              setProjectId(created.id);
-              setProjectName('');
-              setNextAction('');
-              return 'Proyecto seleccionado. Guarda el vínculo para asociarlo a la nota.';
-            });
-          }}>
-            <label htmlFor="founder-project-name" className="block text-sm">Nombre del proyecto nuevo</label>
-            <input id="founder-project-name" className={field} maxLength={120} required value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="Ej. Crónicas de Manhattan" disabled={!note} />
-            <label htmlFor="founder-project-next" className="block text-sm">Siguiente acción (opcional)</label>
-            <input id="founder-project-next" className={field} maxLength={280} value={nextAction} onChange={(event) => setNextAction(event.target.value)} disabled={!note} />
-            <button type="submit" className={button} disabled={!note || !projectName.trim()}>Crear proyecto</button>
-          </form>
+          <p className="text-sm">Crea y administra proyectos desde la nueva sección Proyectos.</p>
           <button type="button" className={button} disabled={!note || !project || Boolean(title.trim() || body.trim())} onClick={() => void perform(async () => {
             await write('/api/founder/workflows/' + encodeURIComponent(noteId), 'PUT', { projectId, title, body });
             return 'Vínculo privado guardado.';

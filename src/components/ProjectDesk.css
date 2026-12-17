@@ -1,0 +1,15 @@
+.project-desk{padding:clamp(1rem,2.8vw,2rem);background:#111214;color:#f1ece2;border:1px solid #79684f;min-width:0}
+.project-desk .project-head,.project-desk .project-title,.project-desk .project-controls,.project-desk .project-item{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+.project-desk h2{font-size:clamp(2rem,4vw,3.5rem);line-height:1.1;margin:.5rem 0}
+.project-desk h3{font-size:1.25rem;line-height:1.25;margin:0}.project-desk p{color:#c8c0b1;margin:.4rem 0;overflow-wrap:anywhere}
+.project-grid{display:grid;grid-template-columns:minmax(200px,.65fr) minmax(0,1.8fr);gap:1.1rem;margin-top:1.5rem;align-items:start}
+.project-list,.project-panel{border:1px solid #655843;padding:1rem;min-width:0}.project-list h3{display:flex;justify-content:space-between;margin-bottom:.8rem}
+.project-list>button{display:flex;width:100%;text-align:left;align-items:center;gap:.6rem;margin:.4rem 0;padding:.8rem;overflow-wrap:anywhere}
+.project-list>button>div{flex:1;min-width:0}.project-list button[aria-pressed=true]{border-color:#d5b47d;background:#2c2922}
+.project-work{display:grid;gap:1rem;min-width:0}.project-panel{display:grid;gap:.75rem}.project-panel form{display:grid;gap:.7rem}
+.project-desk label{display:grid;gap:.4rem;font-size:.9rem;color:#e8ddc9}.project-desk input,.project-desk textarea,.project-desk select{width:100%;min-width:0;border:1px solid #79684f;background:#1d1e20;color:#f1ece2;padding:.65rem;border-radius:2px}
+.project-desk button{border:1px solid #9c855f;padding:.55rem .8rem;display:inline-flex;align-items:center;gap:.4rem;border-radius:2px;justify-content:center}
+.project-desk button:disabled{opacity:.45;cursor:not-allowed}.project-desk button.project-primary{background:#d5b47d;color:#111214;font-weight:600}
+.project-desk small{display:block;color:#c7bba7;font-size:.75rem}.project-item{border-top:1px solid #534b3f;padding:.7rem 0}.project-item>div{min-width:0;flex:1;overflow-wrap:anywhere}.project-item a{color:#e4bd77}
+.project-text{white-space:pre-wrap}.project-desk .project-error{color:#ffada7}
+@media(max-width:760px){.project-grid{grid-template-columns:1fr}.project-list{max-height:350px;overflow:auto}}

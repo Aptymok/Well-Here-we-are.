@@ -214,6 +214,11 @@ export interface FounderProject {
   id: string;
   title: string;
   nextAction: string;
+  description?: string;
+  status?: 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+  mediaIds?: string[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface FounderWorkflow {

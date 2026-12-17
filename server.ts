@@ -740,7 +740,12 @@ ${items}
       nextStep: '', manhattanConnection: '', groundedSources: [], attachedMediaIds: [], linkedNodeIds: [],
     };
     const store = await ensureStore();
+    const projectId = privateText(req.body?.projectId, 100);
+    if (projectId && !store.founderProjects?.some(p => p.id === projectId)) {
+      return res.status(404).json({ error: 'Proyecto inexistente.' });
+    }
     store.journeyLogs.unshift(entry);
+    if (projectId) store.founderWorkflows = [{noteId:entry.id,projectId,title:'',body:'',updatedAt:now.toISOString()}, ...(store.founderWorkflows??[])];
     await saveStore(store);
     res.status(201).json({ entry });
   });
@@ -760,10 +765,35 @@ ${items}
     }
     const project: FounderProject = {
       id: crypto.randomUUID(), title, nextAction: privateText(req.body?.nextAction, 280),
+      description: privateText(req.body?.description, 3000), status:'ACTIVE', mediaIds:[], createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(),
     };
     store.founderProjects = [project, ...projects];
     await saveStore(store);
     res.status(201).json({ project });
+  });
+
+  app.patch('/api/founder/projects/:id', async (req,res) => {
+    const store=await ensureStore(), project=store.founderProjects?.find(p=>p.id===req.params.id);
+    if(!project)return res.status(404).json({error:'Proyecto inexistente.'});
+    const body=req.body??{};
+    if('title' in body){
+      const title=privateText(body.title,120);
+      if(!title)return res.status(400).json({error:'Escribe el nombre del proyecto.'});
+      if(store.founderProjects?.some(p=>p.id!==project.id&&p.title.toLowerCase()===title.toLowerCase()))return res.status(409).json({error:'Ya existe un proyecto con ese nombre.'});
+      project.title=title;
+    }
+    if('description' in body)project.description=privateText(body.description,3000);
+    if('nextAction' in body)project.nextAction=privateText(body.nextAction,280);
+    if('status' in body){
+      if(!['ACTIVE','PAUSED','COMPLETED'].includes(body.status))return res.status(400).json({error:'Estado inválido.'});
+      project.status=body.status;
+    }
+    if('mediaIds' in body){
+      if(!Array.isArray(body.mediaIds)||body.mediaIds.length>100||body.mediaIds.some((id:unknown)=>typeof id!=='string'||!store.mediaArtifacts.some(m=>m.id===id&&!m.archivedAt)))return res.status(400).json({error:'Selecciona archivos existentes y activos.'});
+      project.mediaIds=[...new Set<string>(body.mediaIds)];
+    }
+    project.updatedAt=new Date().toISOString();
+    await saveStore(store);return res.json({project});
   });
 
   app.put('/api/founder/workflows/:noteId', async (req, res) => {
