@@ -5,7 +5,7 @@ export function publicChronicle(store:JournalStoreState):ChronicleRecord[]{
   const records:ChronicleRecord[]=[];
   for(const article of store.articles??[]){
     if(!article.publishedAt||!article.slug)continue;
-    records.push({id:'dispatch:'+article.id,kind:'dispatch',at:article.publishedAt,dateType:'Published',title:article.title,excerpt:article.excerpt,status:article.epistemic,href:'/?article='+encodeURIComponent(article.slug)+'#journal-section'});
+    records.push({id:'dispatch:'+article.id,kind:'dispatch',at:article.publishedAt,dateType:'Published',title:article.title,excerpt:article.excerpt,status:article.epistemic,href:'/articles/'+encodeURIComponent(article.slug)});
   }
   for(const entry of store.journeyLogs??[]){
     if(entry.archivedAt||!entry.publishedAt||!entry.publicExcerpt?.trim())continue;
