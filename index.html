@@ -3,30 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>WELL, HERE WE ARE. — A Personal Journal</title>
+    <title>WELL, HERE WE ARE. | Juan Antonio Marín Liera (APTYMOK)</title>
     <meta
       name="description"
-      content="A personal journal of life, work, experiments, ideas, encounters, and the journey toward new places and possibilities."
+      content="Independent journal by Juan Antonio Marín Liera (APTYMOK), founder of System Friction Institute: life, AI governance, evidence, research, art and Manhattan."
     />
     <meta name="keywords" content="personal journal, independent writing, field notes, experiments, culture, travel, New York City, APTYMOK, WELL, HERE WE ARE." />
     <meta name="author" content="Juan Antonio Marín Liera (APTYMOK)" />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <link rel="canonical" href="https://well-here-we-are-systemfrictioninstitute.vercel.app/" />
+    <meta property="og:url" content="https://well-here-we-are-systemfrictioninstitute.vercel.app/" />
+    <meta property="og:image" content="https://well-here-we-are-systemfrictioninstitute.vercel.app/api/media/file/c63a7627-b7a4-476e-81ec-32f49e646f4e.jpg" />
+    <meta name="twitter:image" content="https://well-here-we-are-systemfrictioninstitute.vercel.app/api/media/file/c63a7627-b7a4-476e-81ec-32f49e646f4e.jpg" />
 
     <!-- OpenGraph Social Card -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="WELL, HERE WE ARE." />
-    <meta property="og:title" content="WELL, HERE WE ARE. — A Personal Journal" />
+    <meta property="og:title" content="WELL, HERE WE ARE. | Juan Antonio Marín Liera (APTYMOK)" />
     <meta
       property="og:description"
-      content="A personal journal of life, work, experiments, ideas, encounters, and the journey toward new places and possibilities."
+      content="Independent journal by Juan Antonio Marín Liera (APTYMOK), founder of System Friction Institute: life, AI governance, evidence, research, art and Manhattan."
     />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="WELL, HERE WE ARE. — A Personal Journal" />
+    <meta name="twitter:title" content="WELL, HERE WE ARE. | Juan Antonio Marín Liera (APTYMOK)" />
     <meta
       name="twitter:description"
-      content="A personal journal of life, work, experiments, ideas, encounters, and the journey toward new places and possibilities."
+      content="Independent journal by Juan Antonio Marín Liera (APTYMOK), founder of System Friction Institute: life, AI governance, evidence, research, art and Manhattan."
     />
 
     <!-- Syndication & Discovery -->
@@ -42,24 +46,51 @@
 
     <!-- Schema.org Structured Data (Blog & Research Publication) -->
     <script id="sfi-jsonld" type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "Blog",
-        "name": "WELL, HERE WE ARE.",
-        "alternateName": "WELL, HERE WE ARE. · APTYMOK",
-        "description": "A personal journal of life, work, experiments, ideas, encounters, and the journey toward new places and possibilities.",
-        "author": {
-          "@type": "Person",
-          "name": "Juan Antonio Marín Liera",
-          "alternateName": "APTYMOK"
-        },
-        "about": "Life, work, experiments, thoughts, encounters, and field notes",
-        "inLanguage": "en"
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://well-here-we-are-systemfrictioninstitute.vercel.app/#website",
+      "url": "https://well-here-we-are-systemfrictioninstitute.vercel.app/",
+      "name": "WELL, HERE WE ARE.",
+      "alternateName": "WELL · APTYMOK",
+      "description": "Independent journal by Juan Antonio Marín Liera (APTYMOK), founder of System Friction Institute: life, AI governance, evidence, research, art and Manhattan.",
+      "inLanguage": "en",
+      "creator": {
+        "@id": "https://well-here-we-are-systemfrictioninstitute.vercel.app/about/juan-antonio-marin-liera#person"
       }
+    },
+    {
+      "@type": "Person",
+      "@id": "https://well-here-we-are-systemfrictioninstitute.vercel.app/about/juan-antonio-marin-liera#person",
+      "name": "Juan Antonio Marín Liera",
+      "alternateName": "APTYMOK",
+      "url": "https://well-here-we-are-systemfrictioninstitute.vercel.app/about/juan-antonio-marin-liera",
+      "jobTitle": "Founder, System Friction Institute",
+      "sameAs": [
+        "https://www.linkedin.com/in/juanliera/"
+      ],
+      "affiliation": {
+        "@type": "Organization",
+        "name": "System Friction Institute",
+        "url": "https://systemfriction.org/"
+      }
+    }
+  ]
+}
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main style="max-width:780px;margin:60px auto;padding:24px;font-family:Georgia,serif">
+        <h1>WELL, HERE WE ARE.</h1>
+        <p>Independent journal by <a href="/about/juan-antonio-marin-liera">Juan Antonio Marín Liera (APTYMOK)</a>, founder of <a href="https://systemfriction.org/">System Friction Institute</a>.</p>
+        <h2>Life, research, experiments and the journey toward Manhattan</h2>
+        <p>Read essays on AI governance, institutional accountability, the reconstruction of decisions, artistic research and public evidence.</p>
+        <nav aria-label="Discover the public journal"><a href="/articles">Browse all published dispatches</a> · <a href="/about/juan-antonio-marin-liera">About the author</a> · <a href="/feed.xml">RSS</a></nav>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
