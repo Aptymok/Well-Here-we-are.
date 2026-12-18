@@ -469,9 +469,10 @@ ${items}
       {name:'founder_notes',description:'Read active private founder notes and linked drafts. Never disclose externally.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
       {name:'founder_save_draft',description:'Save a private draft linked to an existing note and project. Never publishes.',inputSchema:{type:'object',properties:{noteId:{type:'string'},projectId:{type:'string'},title:{type:'string',maxLength:140},body:{type:'string',maxLength:16000}},required:['noteId','projectId','title','body'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
       {name:'founder_create_note',description:'Save a private founder note, optionally linked to an existing project. Never publishes.',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:2200},projectId:{type:'string'}},required:['text'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
+      {name:'founder_publish_article',description:'Publish founder-approved article prose to the public journal. Requires explicit founder instruction and confirmation. Existing media IDs only.',inputSchema:{type:'object',properties:{title:{type:'string',maxLength:140},bodyText:{type:'string',maxLength:16000},subtitle:{type:'string',maxLength:220},attachedMediaIds:{type:'array',items:{type:'string'},maxItems:12},confirmPublication:{type:'boolean',const:true}},required:['title','bodyText','confirmPublication'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
       ...researchMcpTools
     ];
-    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.4.0'}});return;}
+    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.5.0'}});return;}
     if(m.method==='ping'){reply({});return;}
     if(m.method==='tools/list'){reply({tools});return;}
     if(m.method!=='tools/call'){fail(-32601,'Method not found');return;}
@@ -480,6 +481,62 @@ ${items}
       if(m.params?.name==='submit_research_candidate'){reply({content:[{type:'text',text:JSON.stringify(await researchExchange.submit(m.params?.arguments))}]});return;}
       const store=await ensureStore();
       if(m.params?.name==='public_state'){reply({content:[{type:'text',text:JSON.stringify(publicJournalState(store))}]});return;}
+      if(m.params?.name==='founder_publish_article'){
+        const args=m.params?.arguments??{};
+        const title=privateText(args.title,140),bodyText=typeof args.bodyText==='string'?args.bodyText.trim():'';
+        if(args.confirmPublication!==true||!title||bodyText.length<20||bodyText.length>16000){fail(-32602,'Explicit publication confirmation and valid prose required');return;}
+        const subtitle=privateText(args.subtitle,220),excerpt='',category=undefined,manhattanDistrict='',seoTitle='',seoDescription='',keywords=undefined,pullQuote='',linkedNodeIds=undefined;
+        const attachedMediaIds=Array.isArray(args.attachedMediaIds)?args.attachedMediaIds.filter((id:unknown)=>typeof id==='string').slice(0,12):[];
+        const existing=store.articles.find(a=>a.title===title&&a.bodyParagraphs.join('\n\n')===bodyText);
+        if(existing){reply({content:[{type:'text',text:JSON.stringify({article:existing,reused:true})}]});return;}
+    const paragraphs = bodyText
+      .split(/\n{2,}/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const wordCount = bodyText.trim().split(/\s+/).length;
+    const readTimeMinutes = Math.max(2, Math.round(wordCount / 180));
+
+    const safeSlug = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')
+      .slice(0, 70);
+
+    const article: ArticleDispatch = {
+      id: `ART-${Date.now().toString(36).toUpperCase()}`,
+      slug: `${safeSlug}-${Date.now().toString(36)}`,
+      title: title.trim().slice(0, 140),
+      subtitle: (subtitle || excerpt || '').trim().slice(0, 220),
+      category: category || 'Founder Chronicles',
+      author: 'Juan Antonio Marín Liera (APTYMOK)',
+      publishedAt: new Date().toISOString().slice(0, 10),
+      readTimeMinutes,
+      seoTitle: (seoTitle || title).trim().slice(0, 65),
+      seoDescription: (seoDescription || excerpt || bodyText.slice(0, 155)).trim().slice(0, 165),
+      keywords:
+        Array.isArray(keywords) && keywords.length > 0
+          ? keywords.slice(0, 8)
+          : ['Manhattan', 'SFI Journal', 'Systemic Friction'],
+      epistemic: 'DECLARED',
+      manhattanDistrict: (manhattanDistrict || 'Not specified').trim().slice(0, 90),
+      excerpt: (excerpt || paragraphs[0] || '').slice(0, 240),
+      pullQuote: (pullQuote || `“${paragraphs[0]?.slice(0, 120) || title}”`).trim(),
+      bodyParagraphs: paragraphs.length > 0 ? paragraphs : [bodyText.trim()],
+      marginNotes: [
+        {
+          ref: 'Field Log',
+          text: `Published to WELL, HERE WE ARE. on ${new Date().toISOString().slice(0, 10)}.`,
+        },
+      ],
+      linkedNodeIds: Array.isArray(linkedNodeIds) ? linkedNodeIds.slice(0, 12) : [],
+      attachedMediaIds: Array.isArray(attachedMediaIds) ? attachedMediaIds.slice(0, 12) : [],
+    };
+
+    store.articles.unshift(article);
+    await saveStore(store);
+
+        reply({content:[{type:'text',text:JSON.stringify({article,published:true})}]});return;
+      }
       if(m.params?.name==='founder_projects'){
         reply({content:[{type:'text',text:JSON.stringify({projects:store.founderProjects??[],visibility:'PRIVATE'})}]});return;
       }
