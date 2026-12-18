@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Globe, Search, Share2, Sparkles, Check } from 'lucide-react';
 import { EDITORIAL_TOPICS, DEFAULT_TOPIC, editorialTopic } from '../lib/editorial';
-import type { ArticleDispatch, MediaArtifact } from '../types';
+import type { ArticleDispatch, GraphNode, MediaArtifact } from '../types';
 
 interface JournalSectionProps {
   articles: ArticleDispatch[];
   mediaArtifacts?: MediaArtifact[];
+  graphNodes?: GraphNode[];
   onPublishArticle: (article: ArticleDispatch) => void;
   allowAuthoring?: boolean;
 }
@@ -14,6 +15,10 @@ const CATEGORIES: Array<'All' | ArticleDispatch['category']> = ['All', ...EDITOR
 
 // Render the author's lightweight editorial markup as React elements, never raw HTML.
 function editorialInline(value: string): React.ReactNode[] {
+  if (/^https:\/\/[^\s]+$/.test(value.trim())) {
+    const url = value.trim();
+    return [<a key="source" href={url} target="_blank" rel="noreferrer" className="break-all underline text-[var(--accent-primary)]">{url}</a>];
+  }
   return value.split(/(\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|_[^_\n]+_)/g).map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={i} className="font-semibold">{part.slice(2,-2)}</strong>;
     if (part.startsWith('~~') && part.endsWith('~~') && part.length > 4) return <del key={i} className="text-[var(--text-muted)]">{part.slice(2,-2)}</del>;
@@ -40,6 +45,7 @@ function hasEditorialHeading(article: ArticleDispatch, value: string): boolean {
 export const JournalSection: React.FC<JournalSectionProps> = ({
   articles,
   mediaArtifacts = [],
+  graphNodes = [],
   onPublishArticle,
   allowAuthoring = false,
 }) => {
@@ -531,6 +537,10 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
 
               {/* Margin Notes & Search Indexing Summary */}
               <aside className="xl:col-span-4 space-y-6">
+                {graphNodes.some(node => activeArticle.linkedNodeIds?.includes(node.id)) && <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-3">
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">Related evidence</div>
+                  {graphNodes.filter(node => node.access === 'PUBLIC' && activeArticle.linkedNodeIds?.includes(node.id)).map(node => <a key={node.id} href={'/?node='+encodeURIComponent(node.id)+'#evidence-graph-section'} className="block text-xs underline text-[var(--text-secondary)] leading-relaxed">{node.label} · {node.epistemic}</a>)}
+                </div>}
                 <div className="p-4 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] space-y-3">
                   <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-[var(--accent-primary)]">
                     <BookOpen className="w-3.5 h-3.5" />
