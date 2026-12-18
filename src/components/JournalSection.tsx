@@ -12,6 +12,31 @@ interface JournalSectionProps {
 
 const CATEGORIES: Array<'All' | ArticleDispatch['category']> = ['All', ...EDITORIAL_TOPICS];
 
+// Render the author's lightweight editorial markup as React elements, never raw HTML.
+function editorialInline(value: string): React.ReactNode[] {
+  return value.split(/(\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|_[^_\n]+_)/g).map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={i} className="font-semibold">{part.slice(2,-2)}</strong>;
+    if (part.startsWith('~~') && part.endsWith('~~') && part.length > 4) return <del key={i} className="text-[var(--text-muted)]">{part.slice(2,-2)}</del>;
+    if ((part.startsWith('*') && part.endsWith('*') || part.startsWith('_') && part.endsWith('_')) && part.length > 2) return <em key={i}>{part.slice(1,-1)}</em>;
+    return part;
+  });
+}
+function editorialBlock(para: string, i: number): React.ReactNode {
+  const block = para.trim();
+  if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(block)) return <hr key={i} className="my-8 border-0 border-t border-[var(--border-hairline)]" />;
+  const heading = block.match(/^(#{1,6})\s+(.+)$/);
+  if (heading) {
+    const prominent = heading[1].length <= 2;
+    const Heading = prominent ? 'h3' : 'h4';
+    return <Heading key={i} className={prominent ? 'font-display text-3xl sm:text-4xl leading-tight text-[var(--text-ink)]' : 'font-display text-xl sm:text-2xl leading-snug text-[var(--text-ink)]'}>{editorialInline(heading[2])}</Heading>;
+  }
+  return <p key={i} className="text-[16px] leading-[1.8] whitespace-pre-line text-[var(--text-ink)]">{editorialInline(block)}</p>;
+}
+function hasEditorialHeading(article: ArticleDispatch, value: string): boolean {
+  return Boolean(value) && article.bodyParagraphs.slice(0, 7).some(para => para.match(/^#{1,6}\s+(.+)$/)?.[1].trim() === value.trim());
+}
+
+
 export const JournalSection: React.FC<JournalSectionProps> = ({
   articles,
   mediaArtifacts = [],
@@ -474,15 +499,15 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
             </div>
 
             <div className="mt-6 space-y-3 max-w-2xl">
-              <h3
+              {!hasEditorialHeading(activeArticle, activeArticle.title) && <h3
                 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium leading-tight"
                 style={{ textWrap: 'balance' }}
               >
                 {activeArticle.title}
-              </h3>
-              <p className="text-base sm:text-lg text-[var(--text-secondary)] leading-relaxed">
+              </h3>}
+              {!hasEditorialHeading(activeArticle, activeArticle.subtitle) && <p className="text-base sm:text-lg text-[var(--text-secondary)] leading-relaxed">
                 {activeArticle.subtitle}
-              </p>
+              </p>}
               <div className="font-mono text-xs text-[var(--text-muted)] pt-1">
                 By {activeArticle.author} · Epistemic status: {activeArticle.epistemic}
               </div>
@@ -496,16 +521,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
             {/* Asymmetric Reading Canvas + Margin Notes */}
             <div className="mt-8 grid grid-cols-1 xl:grid-cols-12 gap-8">
               <div className="xl:col-span-8 space-y-5 max-w-prose">
-                {activeArticle.bodyParagraphs.map((para, i) => (
-                  <p
-                    key={i}
-                    className={`text-[16px] leading-[1.8] text-[var(--text-ink)] ${
-                      i === 0 ? 'editorial-dropcap' : ''
-                    }`}
-                  >
-                    {para}
-                  </p>
-                ))}
+                {activeArticle.bodyParagraphs.map(editorialBlock)}
 
                 {/* Editorial Pull Quote (Hairline top/bottom dividers, no thick left bar) */}
                 <blockquote className="my-8 py-6 border-y border-[var(--border-hairline)] font-display italic text-2xl text-[var(--text-ink)] leading-snug">
