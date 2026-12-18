@@ -1226,6 +1226,41 @@ Return ONLY a valid JSON block wrapped in \`\`\`json ... \`\`\` with:
         .slice(0, 500);
       const safeDistrict = (district || 'Manhattan, New York City').trim().slice(0, 100);
 
+      // Reuse deliberately published public-source work when live search is unavailable.
+      // This is an archive read, NOT a fresh web search or AI-generated finding.
+      if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY === 'MY_GEMINI_API_KEY') {
+        const store = await ensureStore();
+        const alias = safeOrg.toLowerCase();
+        const isMyCity = /\bmycity\b|\boti\b|office of technology and innovation/.test(alias);
+        const is311 = /\b311\b/.test(alias);
+        const article = store.articles.find(a => isMyCity ? a.category === 'Manhattan & Institutions' && a.keywords.some(k => k.toLowerCase() === 'mycity') : is311 && a.category === 'Research & Methods' && a.keywords.some(k => k.toLowerCase() === 'nyc 311'));
+        if (!article) return res.status(503).json({ error: 'Live search is unavailable. Published MyCity and NYC 311 inquiries remain available; other organizations require the configured live search provider.' });
+        const select = (...labels: string[]) => article.bodyParagraphs.filter(p => labels.some(label => p.startsWith('**'+label+'**'))).map(p=>p.replace(/^\*\*[^*]+\*\*\s*/,''));
+        const sources: GroundedSource[] = article.bodyParagraphs.flatMap(p => {
+          const value = p.trim();
+          return /^https:\/\/(?:comptroller\.nyc\.gov|data\.cityofnewyork\.us)\/[^\s]+$/.test(value) ? [{title: isMyCity ? 'NYC Comptroller primary audit' : 'NYC Open Data · NYC 311',uri:value}] : [];
+        });
+        if (!sources.length) return res.status(503).json({error:'Published inquiry source links are unavailable. No new search has been run.'});
+        const investigation: OrganizationInvestigation = {
+          id: 'INV-'+crypto.randomUUID(),
+          organization:isMyCity?'NYC Office of Technology and Innovation · MyCity':'NYC 311 · Manhattan',
+          district:isMyCity?'Manhattan civic services':'Manhattan Island-Wide',
+          sector:'Municipal services',
+          headline:article.title,
+          summary:'Published source review · no fresh live search. '+article.excerpt,
+          observedFacts:select('The case.','Observed in the retained source responses.','Derived.'),
+          systemicFrictionPoints:select('Method.','Limitations.'),
+          sfiValueAdd:select('Proposed independent test.','Partial RETURN.'),
+          hypothesizedDynamics:[],
+          knownGaps:[...select('Open questions.','Limitations.','Status.'),'The requested challenge has not been independently investigated beyond this published source record. Current conditions and new conclusions remain unverified.'],
+          epistemic:'DECLARED',validation:'PARTIALLY SUPPORTED',
+          updatedAt:article.publishedAt,sources,
+          coordinates:{x:50,y:50}
+        };
+        if(saveToDossier === true) {store.investigations.unshift(investigation);await saveStore(store);}
+        return res.status(201).json({investigation, sourceMode:'PUBLISHED_SOURCE_REVIEW', liveSearch:false});
+      }
+
       const ai = getAiClient();
 
       const systemInstruction = `You are SFI's Manhattan Systemic Inquiry Analyst.
