@@ -99,34 +99,19 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
   const activeArticle =
     filtered.find((a) => a.slug === activeSlug) || filtered[0];
 
-  // Dynamically update document title, meta description & Schema.org BlogPosting JSON-LD
+  // Keep the root page's identity. Only the legacy interactive article link gets an article canonical.
   useEffect(() => {
-    if (!activeArticle) return;
-    document.title = `${activeArticle.seoTitle} | WELL, HERE WE ARE.`;
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-      metaDesc.setAttribute('content', activeArticle.seoDescription);
-    }
-    const ldEl = document.getElementById('sfi-jsonld');
-    if (ldEl) {
-      ldEl.textContent = JSON.stringify({
-        '@context': 'https://schema.org',
-        '@type': 'BlogPosting',
-        headline: activeArticle.seoTitle,
-        description: activeArticle.seoDescription,
-        author: {
-          '@type': 'Person',
-          name: activeArticle.author,
-        },
-        datePublished: activeArticle.publishedAt,
-        keywords: activeArticle.keywords.join(', '),
-        spatialCoverage: {
-          '@type': 'Place',
-          name: `${activeArticle.manhattanDistrict}, Manhattan, New York`,
-        },
-        url: `${window.location.origin}/?article=${encodeURIComponent(activeArticle.slug)}`,
-      });
-    }
+    const slug = new URLSearchParams(window.location.search).get('article');
+    if (!activeArticle || slug !== activeArticle.slug) return;
+    const canonical = 'https://well-here-we-are-systemfrictioninstitute.vercel.app/articles/' + encodeURIComponent(activeArticle.slug);
+    document.title = `${activeArticle.seoTitle} | Juan Antonio Marín Liera · WELL, HERE WE ARE.`;
+    document.querySelector('meta[name="description"]')?.setAttribute('content', activeArticle.seoDescription);
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', canonical);
+    for (const property of ['og:title','twitter:title']) document.querySelector(`meta[property="${property}"],meta[name="${property}"]`)?.setAttribute('content',document.title);
+    for (const property of ['og:description','twitter:description']) document.querySelector(`meta[property="${property}"],meta[name="${property}"]`)?.setAttribute('content',activeArticle.seoDescription);
+    document.querySelector('meta[property="og:url"]')?.setAttribute('content',canonical);
+    const ldEl=document.getElementById('sfi-jsonld');
+    if(ldEl) ldEl.textContent=JSON.stringify({'@context':'https://schema.org','@type':'BlogPosting',headline:activeArticle.title,description:activeArticle.seoDescription,author:{'@type':'Person',name:'Juan Antonio Marín Liera',alternateName:'APTYMOK',url:'https://well-here-we-are-systemfrictioninstitute.vercel.app/about/juan-antonio-marin-liera'},datePublished:activeArticle.publishedAt,mainEntityOfPage:canonical,url:canonical});
   }, [activeArticle]);
 
   const selectArticle = (slug: string) => {
@@ -138,7 +123,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
 
   const handleCopyPermalink = async () => {
     if (!activeArticle) return;
-    const shareUrl = `${window.location.origin}/?article=${encodeURIComponent(activeArticle.slug)}`;
+    const shareUrl = `https://well-here-we-are-systemfrictioninstitute.vercel.app/articles/${encodeURIComponent(activeArticle.slug)}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
@@ -446,11 +431,11 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
             filtered.map((art) => {
               const isSelected = activeArticle?.id === art.id;
               return (
-                <button
+                <a
                   key={art.id}
-                  type="button"
-                  onClick={() => selectArticle(art.slug)}
-                  className={`w-full text-left p-5 rounded-xl border transition-colors cursor-pointer ${
+                  href={'/articles/'+encodeURIComponent(art.slug)}
+                  onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button===0) {e.preventDefault();selectArticle(art.slug);} }}
+                  className={`block w-full text-left p-5 rounded-xl border transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[var(--bg-elevated)] border-[var(--accent-primary)]'
                       : 'bg-[var(--bg-surface)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
@@ -472,7 +457,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
                   <div className="font-mono text-[10px] text-[var(--text-muted)] mt-3">
                     {art.manhattanDistrict} · {art.epistemic}
                   </div>
-                </button>
+                </a>
               );
             })
           )}
@@ -494,6 +479,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
                 <span>{activeArticle.readTimeMinutes} min read</span>
               </div>
 
+              <a href={'/articles/'+encodeURIComponent(activeArticle.slug)} className="inline-flex items-center text-xs underline text-[var(--text-secondary)]">Read full article page</a>
               <button
                 type="button"
                 onClick={handleCopyPermalink}
@@ -515,7 +501,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
                 {activeArticle.subtitle}
               </p>}
               <div className="font-mono text-xs text-[var(--text-muted)] pt-1">
-                By {activeArticle.author} · Epistemic status: {activeArticle.epistemic}
+                By <a href="/about/juan-antonio-marin-liera" rel="author" className="underline">{activeArticle.author}</a> · Epistemic status: {activeArticle.epistemic}
               </div>
             </div>
 
