@@ -98,7 +98,7 @@ export const ManhattanInvestigationsDashboard: React.FC<
             <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">{article.category} · {article.publishedAt}</div>
             <h4 className="font-display text-xl text-[var(--text-ink)]">{article.title}</h4>
             <p className="text-sm text-[var(--text-secondary)]">{article.excerpt}</p>
-            <a href={'/?article='+encodeURIComponent(article.slug)+'#journal-section'} className="inline-flex items-center gap-2 text-sm underline text-[var(--accent-primary)]">Read inquiry, sources and limitations <ExternalLink className="w-3.5 h-3.5" /></a>
+            <a href={'/articles/'+encodeURIComponent(article.slug)} className="inline-flex items-center gap-2 text-sm underline text-[var(--accent-primary)]">Read inquiry, sources and limitations <ExternalLink className="w-3.5 h-3.5" /></a>
           </article>)}
         </div>
       </div>}
