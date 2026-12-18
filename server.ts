@@ -466,6 +466,8 @@ ${items}
       {name:'submit_proposal',description:'Create an unverified PRIVATE agent proposal for founder review. Never publishes or executes actions.',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:1900}},required:['text'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
       {name:'founder_projects',description:'Read private founder projects for the verified founder. Do not disclose externally.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
       {name:'founder_create_project',description:'Create or reuse a private founder project by title. Requires explicit founder instruction. Never publishes.',inputSchema:{type:'object',properties:{title:{type:'string',maxLength:120},description:{type:'string',maxLength:3000},nextAction:{type:'string',maxLength:280}},required:['title'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
+      {name:'founder_notes',description:'Read active private founder notes and linked drafts. Never disclose externally.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
+      {name:'founder_save_draft',description:'Save a private draft linked to an existing note and project. Never publishes.',inputSchema:{type:'object',properties:{noteId:{type:'string'},projectId:{type:'string'},title:{type:'string',maxLength:140},body:{type:'string',maxLength:16000}},required:['noteId','projectId','title','body'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
       ...researchMcpTools
     ];
     if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.4.0'}});return;}
@@ -486,6 +488,19 @@ ${items}
         if(!title){fail(-32602,'Project title required');return;}
         const result=await createFounderProject(store,title,args);
         reply({content:[{type:'text',text:JSON.stringify(result)}]});return;
+      }
+      if(m.params?.name==='founder_notes'){
+        const notes=store.journeyLogs.filter(entry=>entry.phase==='Founder Desk'&&!entry.archivedAt&&!entry.publishedAt);
+        const ids=new Set(notes.map(entry=>entry.id));
+        reply({content:[{type:'text',text:JSON.stringify({notes,drafts:(store.founderWorkflows??[]).filter(item=>ids.has(item.noteId)),visibility:'PRIVATE'})}]});return;
+      }
+      if(m.params?.name==='founder_save_draft'){
+        const args=m.params?.arguments??{};
+        const noteId=privateText(args.noteId,100),projectId=privateText(args.projectId,100);
+        if(!privateText(args.title,140)||!privateText(args.body,16000)){fail(-32602,'Draft title and body required');return;}
+        const workflow=await saveFounderWorkflow(store,noteId,projectId,args);
+        if(!workflow){fail(-32602,'Choose an active note and an existing project');return;}
+        reply({content:[{type:'text',text:JSON.stringify({workflow,published:false})}]});return;
       }
       if(m.params?.name!=='submit_proposal'){fail(-32602,'Unknown tool');return;}
       const proposal=privateText(m.params?.arguments?.text,1900);
@@ -805,22 +820,18 @@ ${items}
     await saveStore(store);return res.json({project});
   });
 
-  app.put('/api/founder/workflows/:noteId', async (req, res) => {
-    const store = await ensureStore();
-    const noteId = req.params.noteId;
-    const projectId = privateText(req.body?.projectId, 100);
-    if (!store.journeyLogs.some((entry) => entry.id === noteId && !entry.archivedAt && !entry.publishedAt)
-      || !store.founderProjects?.some((project) => project.id === projectId)) {
-      res.status(404).json({ error: 'Choose an active note and an existing project.' });
-      return;
-    }
-    const workflow: FounderWorkflow = {
-      noteId, projectId, title: privateText(req.body?.title, 140),
-      body: privateText(req.body?.body, 16000), updatedAt: new Date().toISOString(),
-    };
-    store.founderWorkflows = [workflow, ...(store.founderWorkflows ?? []).filter((item) => item.noteId !== noteId)];
-    await saveStore(store);
-    res.json({ workflow });
+  async function saveFounderWorkflow(store:Awaited<ReturnType<typeof ensureStore>>,noteId:string,projectId:string,body:Record<string,unknown>){
+    if(!store.journeyLogs.some(entry=>entry.id===noteId&&!entry.archivedAt&&!entry.publishedAt)
+      ||!store.founderProjects?.some(project=>project.id===projectId))return null;
+    const workflow:FounderWorkflow={noteId,projectId,title:privateText(body.title,140),
+      body:privateText(body.body,16000),updatedAt:new Date().toISOString()};
+    store.founderWorkflows=[workflow,...(store.founderWorkflows??[]).filter(item=>item.noteId!==noteId)];
+    await saveStore(store);return workflow;
+  }
+  app.put('/api/founder/workflows/:noteId',async(req,res)=>{
+    const workflow=await saveFounderWorkflow(await ensureStore(),req.params.noteId,privateText(req.body?.projectId,100),req.body??{});
+    if(!workflow){res.status(404).json({error:'Choose an active note and an existing project.'});return;}
+    res.json({workflow});
   });
 
   registerDailyFieldRoutes(app,archive);
