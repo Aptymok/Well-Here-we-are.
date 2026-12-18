@@ -1570,7 +1570,7 @@ Return JSON with:
     }
     store.articleRevisions.unshift({ id: `REV-${crypto.randomUUID()}`, articleId: article.id, savedAt: new Date().toISOString(), action: 'UPDATED', snapshot: structuredClone(article) });
 
-    const { title, subtitle, category, manhattanDistrict, bodyText, linkedNodeIds, attachedMediaIds } =
+    const { title, subtitle, category, manhattanDistrict, bodyText, linkedNodeIds, attachedMediaIds, excerpt, seoTitle, seoDescription, pullQuote, keywords } =
       req.body as {
         title?: string;
         subtitle?: string;
@@ -1579,6 +1579,11 @@ Return JSON with:
         bodyText?: string;
         linkedNodeIds?: string[];
         attachedMediaIds?: string[];
+        excerpt?: string;
+        seoTitle?: string;
+        seoDescription?: string;
+        pullQuote?: string;
+        keywords?: string[];
       };
 
     if (typeof title === 'string' && title.trim()) article.title = title.trim().slice(0, 140);
@@ -1602,6 +1607,11 @@ Return JSON with:
         Math.round(bodyText.trim().split(/\s+/).length / 180)
       );
     }
+    if (typeof excerpt === 'string' && excerpt.trim()) article.excerpt = excerpt.trim().slice(0, 240);
+    if (typeof seoTitle === 'string' && seoTitle.trim()) article.seoTitle = seoTitle.trim().slice(0, 65);
+    if (typeof seoDescription === 'string' && seoDescription.trim()) article.seoDescription = seoDescription.trim().slice(0, 165);
+    if (typeof pullQuote === 'string' && pullQuote.trim()) article.pullQuote = pullQuote.trim().slice(0, 160);
+    if (Array.isArray(keywords)) article.keywords = keywords.filter((k): k is string => typeof k === 'string' && Boolean(k.trim())).slice(0, 8).map(k => k.trim().slice(0, 90));
     if (Array.isArray(linkedNodeIds)) article.linkedNodeIds = linkedNodeIds.slice(0, 12);
     if (Array.isArray(attachedMediaIds)) {
       if(attachedMediaIds.some(id=>!store.mediaArtifacts.some(m=>m.id===id&&!m.archivedAt))){res.status(400).json({error:'Select active media IDs'});return;}
