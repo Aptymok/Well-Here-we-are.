@@ -1478,7 +1478,7 @@ Return JSON with:
     };
 
     if (typeof title!=='string'||!title.trim()||title.length>140||typeof bodyText!=='string'||bodyText.trim().length<20||bodyText.length>16000) throw Error('Title and article prose are required.');
-    if(category!==undefined&&!isEditorialTopic(category)&&editorialTopic(category)==='Other'&&category!=='Other')throw Error('Unknown editorial topic');
+    if(category!==undefined&&!isEditorialTopic(category)&&editorialTopic(category)==='Other')throw Error('Unknown editorial topic');
     if(attachedMediaIds?.some(id=>!store.mediaArtifacts.some(m=>m.id===id&&!m.archivedAt)))throw Error('Select active media IDs');
     if(linkedNodeIds?.some(id=>!store.graphNodes.some(n=>n.id===id&&!n.archivedAt)))throw Error('Select active evidence IDs');
     const existing=store.articles.find(a=>a.title===title.trim()&&a.bodyParagraphs.join('\n\n')===bodyText.trim()&&JSON.stringify(a.attachedMediaIds??[])===JSON.stringify(attachedMediaIds??[]));
@@ -1584,7 +1584,7 @@ Return JSON with:
     if (typeof title === 'string' && title.trim()) article.title = title.trim().slice(0, 140);
     if (typeof subtitle === 'string') article.subtitle = subtitle.trim().slice(0, 220);
     if (category) {
-      if(!isEditorialTopic(category)&&editorialTopic(category)==='Other'&&category!=='Other'){res.status(400).json({error:'Unknown editorial topic'});return;}
+      if(!isEditorialTopic(category)&&editorialTopic(category)==='Other'){res.status(400).json({error:'Unknown editorial topic'});return;}
       article.category = editorialTopic(category);
     }
     if (typeof manhattanDistrict === 'string') {
