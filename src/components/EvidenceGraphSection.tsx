@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type {
   AccessLayer,
+  ArticleDispatch,
   EpistemicState,
   GraphEdge,
   GraphNode,
@@ -12,6 +13,7 @@ import type {
 
 interface EvidenceGraphSectionProps {
   nodes: GraphNode[];
+  articles?: ArticleDispatch[];
   edges: GraphEdge[];
   mediaArtifacts: MediaArtifact[];
   inquiries: Record<string, NodeInquiry[]>;
@@ -22,6 +24,7 @@ const EPISTEMIC_FILTERS: Array<'ALL' | EpistemicState> = [
   'ALL',
   'OBSERVED',
   'DECLARED',
+  'DERIVED',
   'HYPOTHESIZED',
   'SIMULATED',
   'UNKNOWN',
@@ -46,12 +49,17 @@ function getEpistemicColor(epistemic: EpistemicState): string {
 
 export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
   nodes,
+  articles = [],
   edges,
   mediaArtifacts,
   inquiries,
   onAddInquiry,
 }) => {
   const [selectedNodeId, setSelectedNodeId] = useState<string>(nodes[2]?.id || nodes[0]?.id || '');
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('node');
+    if (requested && nodes.some(n => n.id === requested && n.access === 'PUBLIC')) setSelectedNodeId(requested);
+  }, [nodes]);
   const [layout, setLayout] = useState<SpatialLayout>('WALL');
   const [reconMode, setReconMode] = useState<ReconstructionMode>('ALL');
   const [epistemicFilter, setEpistemicFilter] = useState<'ALL' | EpistemicState>('ALL');
@@ -502,6 +510,10 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
                   </div>
                 </div>
 
+                {articles.some(article => article.linkedNodeIds?.includes(activeNode.id)) && <div className="space-y-2">
+                  <div className="font-mono text-[9px] uppercase text-[var(--accent-primary)]">Related dispatches</div>
+                  {articles.filter(article => article.linkedNodeIds?.includes(activeNode.id)).map(article => <a key={article.id} href={'/?article='+encodeURIComponent(article.slug)+'#journal-section'} className="block underline text-xs text-[var(--text-secondary)]">{article.title}</a>)}
+                </div>}
                 {/* Linked Media Previews (Photos, Videos, Talks) */}
                 {nodeMedia.length > 0 && (
                   <div className="space-y-2 pt-1">
@@ -529,6 +541,7 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
                         <div className="text-[11px] font-medium text-[var(--text-ink)]">
                           {med.title}
                         </div>
+                        {med.caption && <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">{med.caption}</p>}
                       </div>
                     ))}
                   </div>
