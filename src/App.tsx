@@ -288,7 +288,7 @@ export default function App() {
                       <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{node.summary}</p>
                       <p className="text-xs text-[var(--text-muted)]">Limitation: {node.limitation}</p>
                       {orderedArticles.filter(article => article.linkedNodeIds?.includes(node.id)).map(article => (
-                        <a key={article.id} href={'/?article='+encodeURIComponent(article.slug)+'#journal-section'} className="block text-sm underline text-[var(--accent-primary)]">Method, sources &amp; return · {article.title}</a>
+                        <a key={article.id} href={'/articles/'+encodeURIComponent(article.slug)} className="block text-sm underline text-[var(--accent-primary)]">Method, sources &amp; return · {article.title}</a>
                       ))}
                     </article>
                   ))}
@@ -343,7 +343,7 @@ export default function App() {
               <p className="text-sm">The position of this journal is open to correction. An observation can contradict an expectation; a missing record remains a gap. The Wall preserves those distinctions, and the experiments link their methods and returns.</p>
               <div className="flex flex-wrap gap-4 text-sm">
                 {orderedArticles.filter(article => article.category === 'Systems & Governance').slice(0,1).map(article => (
-                  <a key={article.id} href={'/?article='+encodeURIComponent(article.slug)+'#journal-section'} className="underline text-[var(--accent-primary)]">Read the editorial position</a>
+                  <a key={article.id} href={'/articles/'+encodeURIComponent(article.slug)} className="underline text-[var(--accent-primary)]">Read the editorial position</a>
                 ))}
                 <a href="#evidence-graph-section" className="underline text-[var(--accent-primary)]">Inspect the evidence wall</a>
               </div>
@@ -357,7 +357,7 @@ export default function App() {
 
       <footer className="border-t border-[var(--border-hairline)] py-8 px-4 sm:px-8">
         <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
-          <span>WELL, HERE WE ARE. · Independent Research &amp; Chronicle</span>
+          <span>WELL, HERE WE ARE. · Independent Research &amp; Chronicle · <a href="/about/juan-antonio-marin-liera" className="underline">Juan Antonio Marín Liera (APTYMOK)</a></span>
           <div className="flex items-center gap-5">
             <button
               type="button"
@@ -369,6 +369,7 @@ export default function App() {
             >
               {viewMode === 'reader' ? 'Open Author Console' : 'Back to Public Site'}
             </button>
+            <a href="/articles" className="hover:text-[var(--text-ink)]">All dispatches</a>
             <a href="/feed.xml" target="_blank" rel="noreferrer" className="hover:text-[var(--text-ink)]">
               RSS Feed
             </a>
