@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { ExternalLink, Globe, Search, Sparkles } from 'lucide-react';
-import type { OrganizationInvestigation } from '../types';
+import type { ArticleDispatch, OrganizationInvestigation } from '../types';
 import { aqiColor } from '../lib/manhattanRhythm';
 import type { AirQuality } from '../lib/manhattanRhythm';
 
 interface ManhattanInvestigationsDashboardProps {
   investigations: OrganizationInvestigation[];
+  releasedDispatches?: ArticleDispatch[];
   air?: AirQuality|null;
   onAddInvestigation: (inv: OrganizationInvestigation) => void;
 }
@@ -22,7 +23,7 @@ const MANHATTAN_DISTRICTS = [
 
 export const ManhattanInvestigationsDashboard: React.FC<
   ManhattanInvestigationsDashboardProps
-> = ({ investigations, onAddInvestigation, air }) => {
+> = ({ investigations, onAddInvestigation, air, releasedDispatches = [] }) => {
   const [mapLayer,setMapLayer]=useState<'records'|'air'>('records');
   const [selectedId, setSelectedId] = useState<string>(investigations[0]?.id || '');
   const [orgInput, setOrgInput] = useState('');
@@ -85,12 +86,24 @@ export const ManhattanInvestigationsDashboard: React.FC<
             Where SFI adds value across Manhattan’s institutions
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-            Run a temporary, source-grounded inquiry. Public inquiries are not saved to the private dossier; only the author can preserve an investigation.
+            Explore released public-source cases or run a temporary inquiry. New live searches require a configured search provider; public requests never enter the private dossier.
           </p>
         </div>
       </div>
 
-      {/* Launch New AI Investigation Bar */}
+      {releasedDispatches.length > 0 && <div className="mb-8 space-y-4">
+        <h3 className="font-display text-2xl text-[var(--text-ink)]">Released inquiries</h3>
+        <div className="grid gap-4 md:grid-cols-2">
+          {releasedDispatches.map(article => <article key={article.id} className="p-5 border border-[var(--border-hairline)] rounded-xl bg-[var(--bg-surface)] space-y-3">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">{article.category} · {article.publishedAt}</div>
+            <h4 className="font-display text-xl text-[var(--text-ink)]">{article.title}</h4>
+            <p className="text-sm text-[var(--text-secondary)]">{article.excerpt}</p>
+            <a href={'/?article='+encodeURIComponent(article.slug)+'#journal-section'} className="inline-flex items-center gap-2 text-sm underline text-[var(--accent-primary)]">Read inquiry, sources and limitations <ExternalLink className="w-3.5 h-3.5" /></a>
+          </article>)}
+        </div>
+      </div>}
+
+      {/* Launch New Investigation Bar */}
       <form
         onSubmit={handleInvestigate}
         className="mb-10 p-6 rounded-2xl bg-[var(--bg-elevated)] border border-[var(--border-hairline)] space-y-4"
@@ -108,7 +121,7 @@ export const ManhattanInvestigationsDashboard: React.FC<
                 className="accent-[var(--accent-primary)]"
               />
               <Globe className="w-3.5 h-3.5 text-[var(--accent-secondary)]" />
-              <span>Ground with Google Search</span>
+              <span>Request live Google Search</span>
             </label>
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <input
@@ -118,7 +131,7 @@ export const ManhattanInvestigationsDashboard: React.FC<
                 className="accent-[var(--accent-primary)]"
               />
               <Sparkles className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-              <span>Deep Synthesis</span>
+              <span>Request deep synthesis</span>
             </label>
           </div>
         </div>
