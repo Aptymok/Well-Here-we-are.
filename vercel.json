@@ -13,6 +13,18 @@
       "destination": "/api/index"
     },
     {
+      "source": "/articles/:slug",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/articles",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/about/juan-antonio-marin-liera",
+      "destination": "/api/index"
+    },
+    {
       "source": "/feed.xml",
       "destination": "/api/index"
     },
@@ -39,5 +51,16 @@
     "api/index.ts": {
       "maxDuration": 60
     }
-  }
+  },
+  "headers": [
+    {
+      "source": "/oauth/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ]
 }
