@@ -13,7 +13,7 @@ export function publicChronicle(store:JournalStoreState):ChronicleRecord[]{
   }
   for(const node of store.graphNodes??[]){
     if(node.access!=='PUBLIC'||node.archivedAt||!node.eventTime)continue;
-    records.push({id:'evidence:'+node.id,kind:'evidence',at:node.eventTime,dateType:'Event date',title:node.label,excerpt:node.summary,status:node.epistemic,href:'#evidence-graph-section'});
+    records.push({id:'evidence:'+node.id,kind:'evidence',at:node.eventTime,dateType:node.eventTime===node.createdTime?'Recorded':'Event date',title:node.label,excerpt:node.summary,status:node.epistemic,href:'#evidence-graph-section'});
   }
   return records.sort((a,b)=>{
     const x=Date.parse(a.at),y=Date.parse(b.at);
