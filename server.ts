@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { PUBLIC_ORIGIN, articleUrl, currentArticleDate, renderArticlePage, renderArchivePage, renderAuthorPage, renderMissingPage } from './server-public-seo.ts';
 import { DEFAULT_TOPIC, EDITORIAL_TOPICS, editorialTopic, isEditorialTopic } from './src/lib/editorial.ts';
 import { allowed, effectiveGrants, legacyScopes, routeTools, localTools, validArgs, WELL_SCOPES, type RouteTool } from './server-mcp-authority.ts';
 import crypto from 'crypto';
@@ -283,6 +284,7 @@ export async function createApp(serverless=false) {
   }
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
+    if ((_req.path.startsWith('/api/') && !_req.path.startsWith('/api/media/file/')) || _req.path.startsWith('/oauth/')) res.setHeader('X-Robots-Tag','noindex');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -294,65 +296,49 @@ export async function createApp(serverless=false) {
   // =========================================================================
   // SEO & DISCOVERABILITY ENDPOINTS (robots.txt, sitemap.xml, feed.xml)
   // =========================================================================
+  // Crawlable public documents use the same public projection as the journal. No private drafts,
+  // private dossiers, or unpublished media are ever included in a page, sitemap, or feed.
+  const seoCache = (_req: express.Request, res: express.Response) => {
+    // Revalidate on every request; a withdrawn dispatch must not survive in a public CDN cache.
+    res.setHeader('Cache-Control','no-cache, max-age=0, must-revalidate');
+  };
   app.get('/robots.txt', async (req, res) => {
-    const baseUrl = getBaseUrl(req);
-    res.type('text/plain').send(`User-agent: *\nAllow: /\nSitemap: ${baseUrl}/sitemap.xml\n`);
+    seoCache(req,res);
+    res.type('text/plain').send('User-agent: *\nAllow: /\nDisallow: /api/admin/\nDisallow: /api/founder/\nDisallow: /api/mcp\nDisallow: /oauth/\nSitemap: '+PUBLIC_ORIGIN+'/sitemap.xml\n');
   });
-
+  app.get('/articles', async (req,res)=>{
+    seoCache(req,res);
+    res.type('html').send(renderArchivePage(publicJournalState(await ensureStore())));
+  });
+  app.get('/about/juan-antonio-marin-liera', async (req,res)=>{
+    seoCache(req,res);
+    res.type('html').send(renderAuthorPage(publicJournalState(await ensureStore())));
+  });
+  app.get('/articles/:slug', async (req,res)=>{
+    seoCache(req,res);
+    const stored=await ensureStore();
+    const published=publicJournalState(stored);
+    const article=published.articles.find(a=>a.slug===req.params.slug);
+    if(!article){res.setHeader('X-Robots-Tag','noindex');return res.status(404).type('html').send(renderMissingPage());}
+    return res.type('html').send(renderArticlePage(article,published,currentArticleDate(article,stored.articleRevisions)));
+  });
   app.get('/sitemap.xml', async (req, res) => {
-    const store = await ensureStore();
-    const baseUrl = getBaseUrl(req);
-    const urls = [
-      { loc: `${baseUrl}/`, priority: '1.0' },
-      ...store.articles.map((art) => ({
-        loc: `${baseUrl}/?article=${encodeURIComponent(art.slug)}`,
-        lastmod: art.publishedAt,
-        priority: '0.8',
-      })),
-    ];
-
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls
-  .map(
-    (u) => `  <url>
-    <loc>${escapeXml(u.loc)}</loc>
-    ${'lastmod' in u ? `<lastmod>${escapeXml(u.lastmod)}</lastmod>` : ''}
-    <priority>${u.priority}</priority>
-  </url>`
-  )
-  .join('\n')}
-</urlset>`;
-    res.type('application/xml').send(xml);
+    seoCache(req,res);
+    const stored=await ensureStore(), published=publicJournalState(stored);
+    const urls=[PUBLIC_ORIGIN+'/',PUBLIC_ORIGIN+'/articles',PUBLIC_ORIGIN+'/about/juan-antonio-marin-liera'].map(loc=>'<url><loc>'+escapeXml(loc)+'</loc></url>');
+    for(const art of published.articles){
+      const lastmod=currentArticleDate(art,stored.articleRevisions);
+      const images=published.mediaArtifacts.filter(m=>m.kind==='photo'&&art.attachedMediaIds?.includes(m.id)&&/^\/api\/media\/file\/[A-Za-z0-9._-]+$/.test(m.url))
+        .map(m=>'<image:image><image:loc>'+escapeXml(PUBLIC_ORIGIN+m.url)+'</image:loc></image:image>').join('');
+      urls.push('<url><loc>'+escapeXml(articleUrl(art.slug))+'</loc><lastmod>'+escapeXml(lastmod)+'</lastmod>'+images+'</url>');
+    }
+    res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'+urls.join('\n')+'\n</urlset>');
   });
-
   app.get('/feed.xml', async (req, res) => {
-    const store = await ensureStore();
-    const baseUrl = getBaseUrl(req);
-    const items = store.articles
-      .map(
-        (art) => `    <item>
-      <title>${escapeXml(art.title)}</title>
-      <link>${escapeXml(`${baseUrl}/?article=${encodeURIComponent(art.slug)}`)}</link>
-      <guid>${escapeXml(art.id)}</guid>
-      <pubDate>${new Date(art.publishedAt).toUTCString()}</pubDate>
-      <description>${escapeXml(art.seoDescription)}</description>
-      <category>${escapeXml(art.category)}</category>
-    </item>`
-      )
-      .join('\n');
-
-    const rss = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
-  <channel>
-    <title>WELL, HERE WE ARE.</title>
-    <link>${escapeXml(baseUrl)}</link>
-    <description>A personal journal of life, work, experiments, ideas, encounters, and the journey toward new places and possibilities.</description>
-    <language>en-us</language>
-${items}
-  </channel>
-</rss>`;
-    res.type('application/rss+xml').send(rss);
+    seoCache(req,res);
+    const published=publicJournalState(await ensureStore());
+    const items=published.articles.map(art=>'<item><title>'+escapeXml(art.title)+'</title><link>'+escapeXml(articleUrl(art.slug))+'</link><guid isPermaLink="false">'+escapeXml(art.id)+'</guid><pubDate>'+new Date(art.publishedAt).toUTCString()+'</pubDate><description>'+escapeXml(art.seoDescription||art.excerpt)+'</description><category>'+escapeXml(art.category)+'</category><dc:creator>'+escapeXml(art.author)+'</dc:creator></item>').join('\n');
+    res.type('application/rss+xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>WELL, HERE WE ARE.</title><link>'+PUBLIC_ORIGIN+'/</link><atom:link href="'+PUBLIC_ORIGIN+'/feed.xml" rel="self" type="application/rss+xml"/><description>Juan Antonio Marín Liera (APTYMOK) · Life, independent research, AI governance, art and Manhattan.</description><language>en</language>\n'+items+'\n</channel></rss>');
   });
 
   // =========================================================================
