@@ -464,9 +464,11 @@ ${items}
     const tools=[
       {name:'public_state',description:'Read published journal data only. Never retrieves founder private notes or drafts.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
       {name:'submit_proposal',description:'Create an unverified PRIVATE agent proposal for founder review. Never publishes or executes actions.',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:1900}},required:['text'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
+      {name:'founder_projects',description:'Read private founder projects for the verified founder. Do not disclose externally.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
+      {name:'founder_create_project',description:'Create or reuse a private founder project by title. Requires explicit founder instruction. Never publishes.',inputSchema:{type:'object',properties:{title:{type:'string',maxLength:120},description:{type:'string',maxLength:3000},nextAction:{type:'string',maxLength:280}},required:['title'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
       ...researchMcpTools
     ];
-    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.3.0'}});return;}
+    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.4.0'}});return;}
     if(m.method==='ping'){reply({});return;}
     if(m.method==='tools/list'){reply({tools});return;}
     if(m.method!=='tools/call'){fail(-32601,'Method not found');return;}
@@ -475,6 +477,16 @@ ${items}
       if(m.params?.name==='submit_research_candidate'){reply({content:[{type:'text',text:JSON.stringify(await researchExchange.submit(m.params?.arguments))}]});return;}
       const store=await ensureStore();
       if(m.params?.name==='public_state'){reply({content:[{type:'text',text:JSON.stringify(publicJournalState(store))}]});return;}
+      if(m.params?.name==='founder_projects'){
+        reply({content:[{type:'text',text:JSON.stringify({projects:store.founderProjects??[],visibility:'PRIVATE'})}]});return;
+      }
+      if(m.params?.name==='founder_create_project'){
+        const args=m.params?.arguments??{};
+        const title=privateText(args.title,120);
+        if(!title){fail(-32602,'Project title required');return;}
+        const result=await createFounderProject(store,title,args);
+        reply({content:[{type:'text',text:JSON.stringify(result)}]});return;
+      }
       if(m.params?.name!=='submit_proposal'){fail(-32602,'Unknown tool');return;}
       const proposal=privateText(m.params?.arguments?.text,1900);
       if(!proposal){fail(-32602,'Proposal text required');return;}
@@ -750,26 +762,23 @@ ${items}
     res.status(201).json({ entry });
   });
 
-  app.post('/api/founder/projects', async (req, res) => {
-    const title = privateText(req.body?.title, 120);
-    if (!title) {
-      res.status(400).json({ error: 'Give the project a name.' });
-      return;
-    }
-    const store = await ensureStore();
-    const projects = store.founderProjects ?? [];
-    const existing = projects.find((project) => project.title.toLowerCase() === title.toLowerCase());
-    if (existing) {
-      res.status(200).json({ project: existing });
-      return;
-    }
-    const project: FounderProject = {
-      id: crypto.randomUUID(), title, nextAction: privateText(req.body?.nextAction, 280),
-      description: privateText(req.body?.description, 3000), status:'ACTIVE', mediaIds:[], createdAt:new Date().toISOString(), updatedAt:new Date().toISOString(),
-    };
-    store.founderProjects = [project, ...projects];
+  async function createFounderProject(store: Awaited<ReturnType<typeof ensureStore>>, title:string, body:Record<string,unknown>){
+    const projects=store.founderProjects??[];
+    const existing=projects.find(project=>project.title.toLowerCase()===title.toLowerCase());
+    if(existing)return {project:existing,created:false};
+    const now=new Date().toISOString();
+    const project:FounderProject={id:crypto.randomUUID(),title,nextAction:privateText(body.nextAction,280),
+      description:privateText(body.description,3000),status:'ACTIVE',mediaIds:[],createdAt:now,updatedAt:now};
+    store.founderProjects=[project,...projects];
     await saveStore(store);
-    res.status(201).json({ project });
+    return {project,created:true};
+  }
+
+  app.post('/api/founder/projects', async (req,res)=>{
+    const title=privateText(req.body?.title,120);
+    if(!title){res.status(400).json({error:'Give the project a name.'});return;}
+    const result=await createFounderProject(await ensureStore(),title,req.body??{});
+    res.status(result.created?201:200).json({project:result.project});
   });
 
   app.patch('/api/founder/projects/:id', async (req,res) => {
