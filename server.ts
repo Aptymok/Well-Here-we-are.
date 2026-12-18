@@ -468,6 +468,7 @@ ${items}
       {name:'founder_create_project',description:'Create or reuse a private founder project by title. Requires explicit founder instruction. Never publishes.',inputSchema:{type:'object',properties:{title:{type:'string',maxLength:120},description:{type:'string',maxLength:3000},nextAction:{type:'string',maxLength:280}},required:['title'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true}},
       {name:'founder_notes',description:'Read active private founder notes and linked drafts. Never disclose externally.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
       {name:'founder_save_draft',description:'Save a private draft linked to an existing note and project. Never publishes.',inputSchema:{type:'object',properties:{noteId:{type:'string'},projectId:{type:'string'},title:{type:'string',maxLength:140},body:{type:'string',maxLength:16000}},required:['noteId','projectId','title','body'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
+      {name:'founder_create_note',description:'Save a private founder note, optionally linked to an existing project. Never publishes.',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:2200},projectId:{type:'string'}},required:['text'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
       ...researchMcpTools
     ];
     if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.4.0'}});return;}
@@ -501,6 +502,13 @@ ${items}
         const workflow=await saveFounderWorkflow(store,noteId,projectId,args);
         if(!workflow){fail(-32602,'Choose an active note and an existing project');return;}
         reply({content:[{type:'text',text:JSON.stringify({workflow,published:false})}]});return;
+      }
+      if(m.params?.name==='founder_create_note'){
+        const args=m.params?.arguments??{},rawNote=privateText(args.text,2200);
+        if(!rawNote){fail(-32602,'Note text required');return;}
+        const entry=await createFounderNote(store,rawNote,args);
+        if(!entry){fail(-32602,'Project not found');return;}
+        reply({content:[{type:'text',text:JSON.stringify({entry,published:false})}]});return;
       }
       if(m.params?.name!=='submit_proposal'){fail(-32602,'Unknown tool');return;}
       const proposal=privateText(m.params?.arguments?.text,1900);
@@ -750,15 +758,10 @@ ${items}
   const privateText = (value: unknown, limit: number) =>
     typeof value === 'string' ? value.trim().slice(0, limit) : '';
 
-  app.post('/api/founder/notes', async (req, res) => {
-    const rawNote = privateText(req.body?.text, 2200);
-    if (!rawNote) {
-      res.status(400).json({ error: 'Write something before saving your note.' });
-      return;
-    }
+  async function createFounderNote(store:Awaited<ReturnType<typeof ensureStore>>,rawNote:string,body:Record<string,unknown>){
     const now = new Date();
-    const date = typeof req.body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.date)
-      ? req.body.date : now.toISOString().slice(0, 10);
+    const date = typeof body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date)
+      ? body.date : now.toISOString().slice(0, 10);
     const entry: JourneyLogEntry = {
       id: crypto.randomUUID(), date, timestamp: date, phase: 'Founder Desk',
       rawNote, epistemic: 'DECLARED', energyMood: 'reflective', culturalFormMood: 'origin',
@@ -766,15 +769,21 @@ ${items}
       encounteredOrg: '', manhattanRealWorldSignals: [], aiInsight: '', actionableNextMoves: [],
       nextStep: '', manhattanConnection: '', groundedSources: [], attachedMediaIds: [], linkedNodeIds: [],
     };
-    const store = await ensureStore();
-    const projectId = privateText(req.body?.projectId, 100);
+    const projectId = privateText(body?.projectId, 100);
     if (projectId && !store.founderProjects?.some(p => p.id === projectId)) {
-      return res.status(404).json({ error: 'Proyecto inexistente.' });
+      return null;
     }
     store.journeyLogs.unshift(entry);
     if (projectId) store.founderWorkflows = [{noteId:entry.id,projectId,title:'',body:'',updatedAt:now.toISOString()}, ...(store.founderWorkflows??[])];
     await saveStore(store);
-    res.status(201).json({ entry });
+    return entry;
+  }
+  app.post('/api/founder/notes',async(req,res)=>{
+    const rawNote=privateText(req.body?.text,2200);
+    if(!rawNote){res.status(400).json({error:'Write something before saving your note.'});return;}
+    const entry=await createFounderNote(await ensureStore(),rawNote,req.body??{});
+    if(!entry){res.status(404).json({error:'Proyecto inexistente.'});return;}
+    res.status(201).json({entry});
   });
 
   async function createFounderProject(store: Awaited<ReturnType<typeof ensureStore>>, title:string, body:Record<string,unknown>){
