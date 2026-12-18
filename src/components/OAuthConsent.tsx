@@ -65,7 +65,7 @@ export function OAuthConsent() {
     <section style={{width:'min(100%,520px)',border:'1px solid #777',padding:32}}>
       <p style={{letterSpacing:3,fontSize:12}}>WELL, HERE WE ARE. / PRIVATE ACCESS</p>
       <h1 style={{fontSize:36,marginBottom:16}}>Authorize Frictionaut</h1>
-      <p style={{lineHeight:1.6}}>Connect a trusted agent to published journal data and proposals saved for your review. It cannot publish, delete or read private founder notes.</p>
+      <p style={{lineHeight:1.6}}>Connect the explicitly allowlisted founder client to the private WELL workspace. Depending on the server-side delegation, it may read private records, create drafts, upload media, operate agents, and publish or withdraw content with explicit confirmation. Only approve the client you intend to delegate to.</p>
       {!signedIn && <form onSubmit={login} style={{display:'grid',gap:12,marginTop:24}}>
         <label>Supabase account email<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} style={{display:'block',width:'100%',padding:10,color:'#111'}}/></label>
         <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} style={{display:'block',width:'100%',padding:10,color:'#111'}}/></label>
@@ -74,7 +74,7 @@ export function OAuthConsent() {
       </form>}
       {signedIn && details && <div style={{display:'grid',gap:12,marginTop:24}}>
         <p>Requesting app: <strong>{details.client?.name || 'Unknown OAuth client'}</strong></p>
-        <p>Requested scopes: <strong>{details.scope || 'none declared'}</strong></p>
+        <p>Requested OAuth identity scopes: <strong>{details.scope || 'none declared'}</strong></p>
         <p style={{overflowWrap:'anywhere',fontSize:12}}>Return address: {details.redirect_uri}</p>
         <button disabled={busy} onClick={()=>void decide(true)} style={{padding:14,background:'#e9dcbe',color:'#111'}}>Approve access</button>
         <button disabled={busy} onClick={()=>void decide(false)} style={{padding:14,border:'1px solid #aaa'}}>Deny</button>
@@ -83,3 +83,4 @@ export function OAuthConsent() {
     </section>
   </main>;
 }
+

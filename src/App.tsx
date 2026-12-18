@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PUBLIC_SECTIONS } from './lib/editorial';
 import { INITIAL_STORE_STATE } from './data/sfiSeedData';
 import { buildGenerativeTheme } from './lib/generativeCulture';
 import { ManhattanRhythm, useManhattanRhythm } from './components/ManhattanRhythm';
@@ -171,49 +172,7 @@ export default function App() {
             aria-label="Primary navigation"
             className="hidden xl:flex items-center gap-6 text-sm font-medium text-[var(--text-secondary)]"
           >
-            <a href="#chronicle-section" onClick={()=>setViewMode('reader')} className="hover:underline underline-offset-4 whitespace-nowrap">Chronology</a>
-            <a
-              href="#life-section"
-              onClick={() => setViewMode('reader')}
-              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              The Life
-            </a>
-            <a
-              href="#investigations-section"
-              onClick={() => setViewMode('reader')}
-              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              The Work
-            </a>
-            <a
-              href="#experiments-section"
-              onClick={() => setViewMode('reader')}
-              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              The Experiments
-            </a>
-            <a
-              href="#journal-section"
-              onClick={() => setViewMode('reader')}
-              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              The Thoughts
-            </a>
-            <a
-              href="#evidence-graph-section"
-              onClick={() => setViewMode('reader')}
-              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              The Wall
-            </a>
-            <a
-              href="#contract-section"
-              onClick={() => setViewMode('reader')}
-              className="hover:text-[var(--text-ink)] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
-            >
-              About this journal
-            </a>
+            {PUBLIC_SECTIONS.map(({label,href}) => <a key={href} href={href} onClick={()=>setViewMode('reader')} className="hover:underline underline-offset-4 whitespace-nowrap">{label}</a>)}
           </nav>
 
           <button
@@ -245,15 +204,7 @@ export default function App() {
 
       {mobileMenuOpen && viewMode === 'reader' && (
         <nav id="mobile-journal-navigation" aria-label="Mobile navigation" className="xl:hidden border-b border-[var(--border-hairline)] bg-white px-5 py-4 grid grid-cols-2 gap-3 text-sm">
-          {[
-            ['Chronology', '#chronicle-section'],
-            ['The Life', '#life-section'],
-            ['The Work', '#investigations-section'],
-            ['The Experiments', '#experiments-section'],
-            ['The Thoughts', '#journal-section'],
-            ['The Wall', '#evidence-graph-section'],
-            ['About this journal', '#contract-section'],
-          ].map(([label, href]) => (
+          {PUBLIC_SECTIONS.map(({label, href}) => (
             <a key={href} href={href} onClick={() => setMobileMenuOpen(false)} className="py-2 text-[var(--text-secondary)] hover:text-[var(--text-ink)]">
               {label}
             </a>
@@ -344,6 +295,7 @@ export default function App() {
 
           <JournalSection
             articles={orderedArticles}
+            mediaArtifacts={store.mediaArtifacts}
             onPublishArticle={handlePublishArticle}
           />
 
@@ -417,3 +369,4 @@ export default function App() {
     </div>
   );
 }
+

@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "test:founder": "node --test tests/founder-workflow.test.mjs",
+    "test:founder": "node --test tests/founder-workflow.test.mjs tests/mcp-authority.test.mjs tests/mcp-flow.test.mjs",
     "lint": "tsc --noEmit",
     "test:command": "node --test tests/command-center.test.mjs",
     "test:daily": "node --test tests/daily-field.test.mjs",
@@ -43,3 +43,4 @@
   },
   "description": "A personal editorial journal for life, work, experiments, thoughts, and field notes."
 }
+

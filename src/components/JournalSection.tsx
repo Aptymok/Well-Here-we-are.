@@ -1,24 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Globe, Search, Share2, Sparkles, Check } from 'lucide-react';
-import type { ArticleDispatch } from '../types';
+import { EDITORIAL_TOPICS, DEFAULT_TOPIC, editorialTopic } from '../lib/editorial';
+import type { ArticleDispatch, MediaArtifact } from '../types';
 
 interface JournalSectionProps {
   articles: ArticleDispatch[];
+  mediaArtifacts?: MediaArtifact[];
   onPublishArticle: (article: ArticleDispatch) => void;
   allowAuthoring?: boolean;
 }
 
-const CATEGORIES: Array<'All' | ArticleDispatch['category']> = [
-  'All',
-  'Founder Chronicles',
-  'Civic & Transit',
-  'Cultural Institutions',
-  'Housing & Urban Form',
-  'Methodology',
-];
+const CATEGORIES: Array<'All' | ArticleDispatch['category']> = ['All', ...EDITORIAL_TOPICS];
 
 export const JournalSection: React.FC<JournalSectionProps> = ({
   articles,
+  mediaArtifacts = [],
   onPublishArticle,
   allowAuthoring = false,
 }) => {
@@ -33,7 +29,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
   const [draftTitle, setDraftTitle] = useState('');
   const [draftDistrict, setDraftDistrict] = useState('Upper West Side, Manhattan');
   const [draftCategory, setDraftCategory] =
-    useState<ArticleDispatch['category']>('Founder Chronicles');
+    useState<ArticleDispatch['category']>(DEFAULT_TOPIC);
   const [draftBody, setDraftBody] = useState('');
   const [seoResult, setSeoResult] = useState<{
     seoTitle: string;
@@ -57,11 +53,12 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
   }, [articles]);
 
   const filtered = articles.filter((art) => {
-    const matchesCat = selectedCategory === 'All' || art.category === selectedCategory;
+    const matchesCat = selectedCategory === 'All' || editorialTopic(art.category) === selectedCategory;
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
       !q ||
       art.title.toLowerCase().includes(q) ||
+      art.category.toLowerCase().includes(q) ||
       art.excerpt.toLowerCase().includes(q) ||
       art.manhattanDistrict.toLowerCase().includes(q) ||
       art.keywords.some((k) => k.toLowerCase().includes(q));
@@ -69,7 +66,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
   });
 
   const activeArticle =
-    articles.find((a) => a.slug === activeSlug) || filtered[0] || articles[0];
+    filtered.find((a) => a.slug === activeSlug) || filtered[0];
 
   // Dynamically update document title, meta description & Schema.org BlogPosting JSON-LD
   useEffect(() => {
@@ -188,14 +185,13 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
         <div className="space-y-2 max-w-2xl">
           <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-            04. Independent Editorial Broadsheet
+            04. The Dispatches · Independent Editorial Broadsheet
           </div>
           <h2 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
-            Public dispatches built to be found and read
+            Essays, observations and public dispatches
           </h2>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-            Every essay publishes with clean semantic structure, RSS syndication, XML sitemap
-            indexing, and plain-language summaries for broad audiences.
+            Personal reflections, institutional questions and ideas in writing. Browse by topic, not by private workspace.
           </p>
         </div>
 
@@ -279,7 +275,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
             </div>
             <div className="space-y-1.5">
               <label className="block font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                Section
+                Topic
               </label>
               <select
                 value={draftCategory}
@@ -430,7 +426,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)] tabular-nums">
-                    <span>{art.category}</span>
+                    <span>{editorialTopic(art.category)}</span>
                     <span aria-hidden="true">·</span>
                     <span>{art.publishedAt}</span>
                     <span aria-hidden="true">·</span>
@@ -457,7 +453,7 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-[var(--border-hairline)]">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)] tabular-nums">
                 <span className="font-medium text-[var(--accent-primary)]">
-                  {activeArticle.category}
+                  {editorialTopic(activeArticle.category)}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{activeArticle.manhattanDistrict}</span>
@@ -491,6 +487,11 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
                 By {activeArticle.author} · Epistemic status: {activeArticle.epistemic}
               </div>
             </div>
+
+            {mediaArtifacts.filter(m=>!m.archivedAt&&activeArticle.attachedMediaIds?.includes(m.id)).map(m=><figure key={m.id} className="mt-6">
+              {m.kind==='photo'?<img src={m.url} alt={m.title} className="max-w-full max-h-[480px] object-contain" loading="lazy"/>:m.kind==='video'?<video src={m.url} controls preload="metadata" className="max-w-full"/>:m.kind==='talk'?<audio src={m.url} controls preload="metadata"/>:<a href={m.url} target="_blank" rel="noreferrer">{m.title}</a>}
+              {m.caption&&<figcaption className="text-xs text-[var(--text-muted)] mt-2">{m.caption}</figcaption>}
+            </figure>)}
 
             {/* Asymmetric Reading Canvas + Margin Notes */}
             <div className="mt-8 grid grid-cols-1 xl:grid-cols-12 gap-8">
@@ -555,3 +556,4 @@ export const JournalSection: React.FC<JournalSectionProps> = ({
     </section>
   );
 };
+

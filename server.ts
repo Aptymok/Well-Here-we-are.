@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import { DEFAULT_TOPIC, EDITORIAL_TOPICS, editorialTopic, isEditorialTopic } from './src/lib/editorial.ts';
+import { allowed, effectiveGrants, legacyScopes, routeTools, localTools, validArgs, WELL_SCOPES, type RouteTool } from './server-mcp-authority.ts';
 import crypto from 'crypto';
 import express from 'express';
 import path from 'path';
@@ -22,6 +24,7 @@ import type {
   JournalStoreState,
   JourneyLogEntry,
   MediaArtifact,
+  McpAuditEntry,
   OrganizationInvestigation,
   ValidationState,
 } from './src/types.ts';
@@ -90,6 +93,9 @@ async function ensureStore(): Promise<JournalStoreState> {
     if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Invalid journal archive.');
     const parsed=value as Partial<JournalStoreState>;
     return {
+      mcpAudit: Array.isArray(parsed.mcpAudit) ? parsed.mcpAudit : [],
+      articleDrafts: Array.isArray(parsed.articleDrafts) ? parsed.articleDrafts : [],
+      editorialSettings: {defaultTopic: isEditorialTopic(parsed.editorialSettings?.defaultTopic) ? parsed.editorialSettings.defaultTopic : DEFAULT_TOPIC},
       founderProjects: Array.isArray(parsed.founderProjects) ? parsed.founderProjects : [],
       founderWorkflows: Array.isArray(parsed.founderWorkflows) ? parsed.founderWorkflows : [],
       articles: Array.isArray(parsed.articles) ? parsed.articles : INITIAL_STORE_STATE.articles,
@@ -257,14 +263,23 @@ function parseJsonSafely<T>(raw: string | undefined): T | null {
 
 export async function createApp(serverless=false) {
   const app = express();
+  // Capture only explicitly registered final callbacks for named MCP operations.
+  // This is not a generic HTTP proxy: no URL, method, cookie, header or handler is caller-selected.
+  const scopedHandlers = new Map<string, (...args:any[])=>any>();
+  const registeredRoutes = new Set(routeTools.map(t=>t.method+' '+t.path));
+
   for (const method of ['get','post','put','patch','delete','use'] as const) {
     const original=app[method].bind(app) as (...args:any[])=>any;
-    (app as any)[method]=(...args:any[])=>original(...args.map(handler=>
+    (app as any)[method]=(...args:any[])=>{
+      const key=method.toUpperCase()+' '+args[0];
+      if(registeredRoutes.has(key)&&typeof args.at(-1)==='function')scopedHandlers.set(key,args.at(-1));
+      return original(...args.map(handler=>
       typeof handler==='function'&&handler.length<4
         ? (req:express.Request,res:express.Response,next:express.NextFunction)=>{
             try { Promise.resolve(handler(req,res,next)).catch(next); } catch(error){ next(error); }
           }
         : handler));
+    };
   }
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
@@ -446,6 +461,43 @@ ${items}
     }catch{return false;}
   }
 
+  async function invokeScopedRoute(tool:RouteTool,args:Record<string,any>,grants:ReturnType<typeof effectiveGrants>){
+    const handler=scopedHandlers.get(tool.method+' '+tool.path);
+    if(!handler)throw Error('Named operation is unavailable');
+    const body={...args};const params:Record<string,string>={};
+    if(tool.param){params[tool.param]=body[tool.param];delete body[tool.param];}
+    if(tool.name==='founder_edit_evidence'||tool.name==='founder_update_journey'||tool.name==='founder_link_evidence'||tool.name==='founder_archive_relationship'){
+      const store=await ensureStore();
+      if(tool.name==='founder_edit_evidence'&&store.graphNodes.some(n=>n.id===params.id&&n.access==='PUBLIC'))throw Error('Withdraw public evidence before private edit, then release deliberately');
+      if(tool.name==='founder_update_journey'&&store.journeyLogs.some(n=>n.id===params.id&&n.publishedAt))throw Error('Withdraw public life note before private edit, then release deliberately');
+      if((tool.name==='founder_link_evidence'||tool.name==='founder_archive_relationship')&&store.graphNodes.some(n=>n.id===body.source&&n.access==='PUBLIC')&&store.graphNodes.some(n=>n.id===body.target&&n.access==='PUBLIC')&&!grants.has('graph:publish'))throw Error('Public graph change requires release authority');
+    }
+    if(tool.transform==='research')body.category='Research & Methods';
+    const headers:Record<string,string>={'content-type':'application/json'};
+    let payload:any=body;
+    if(tool.media){
+      if(!/^[A-Za-z0-9+/]+={0,2}$/.test(body.base64)||body.base64.length%4!==0)throw Error('Invalid base64 media');
+      const bytes=Buffer.from(body.base64,'base64');
+      if(!bytes.length||bytes.length>1048576)throw Error('Media exceeds MCP limit');
+      payload=bytes;headers['content-type']=body.mimeType;
+      for(const field of ['title','caption','location'])if(typeof body[field]==='string')headers['x-media-'+field]=encodeURIComponent(body[field]);
+    }
+    let status=200,result:unknown,sent=false;
+    const response:any={status(n:number){status=n;return response},json(v:unknown){result=v;sent=true;return response},setHeader(){return response},get headersSent(){return sent}};
+    const request={method:tool.method,params,body:payload,headers,query:{},get:(key:string)=>headers[key.toLowerCase()],is:(type:string)=>headers['content-type']===type};
+    await handler(request,response);
+    if(!sent)throw Error('Handler returned no receipt');
+    return {status,result};
+  }
+  async function auditRecord(entry:McpAuditEntry){
+    for(let retry=0;retry<5;retry++){
+      const store=await ensureStore();
+      const log=store.mcpAudit??(store.mcpAudit=[]);
+      const previous=log.find(e=>e.id===entry.id);
+      if(previous)Object.assign(previous,entry);else log.unshift(entry);
+      try{await saveStore(store);return;}catch(e){if(!(e instanceof WriteConflict)||retry===4)throw e;}
+    }
+  }
   // Stateless Streamable HTTP MCP; explicit founder-released packets and private review proposals.
   app.post('/api/mcp', async (req,res) => {
     res.setHeader('Cache-Control','no-store');
@@ -461,6 +513,7 @@ ${items}
     if(m.id===undefined){res.status(202).end();return;}
     const reply=(result:unknown)=>res.json({jsonrpc:'2.0',id:m.id,result});
     const fail=(code:number,message:string)=>res.json({jsonrpc:'2.0',id:m.id,error:{code,message}});
+    const grants=effectiveGrants(process.env.WHA_MCP_SCOPES);
     const tools=[
       {name:'public_state',description:'Read published journal data only. Never retrieves founder private notes or drafts.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
       {name:'submit_proposal',description:'Create an unverified PRIVATE agent proposal for founder review. Never publishes or executes actions.',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:1900}},required:['text'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
@@ -469,14 +522,55 @@ ${items}
       {name:'founder_notes',description:'Read active private founder notes and linked drafts. Never disclose externally.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true}},
       {name:'founder_save_draft',description:'Save a private draft linked to an existing note and project. Never publishes.',inputSchema:{type:'object',properties:{noteId:{type:'string'},projectId:{type:'string'},title:{type:'string',maxLength:140},body:{type:'string',maxLength:16000}},required:['noteId','projectId','title','body'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
       {name:'founder_create_note',description:'Save a private founder note, optionally linked to an existing project. Never publishes.',inputSchema:{type:'object',properties:{text:{type:'string',maxLength:2200},projectId:{type:'string'}},required:['text'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
-      {name:'founder_publish_article',description:'Publish founder-approved article prose to the public journal. Requires explicit founder instruction and confirmation. Existing media IDs only.',inputSchema:{type:'object',properties:{title:{type:'string',maxLength:140},bodyText:{type:'string',maxLength:16000},subtitle:{type:'string',maxLength:220},attachedMediaIds:{type:'array',items:{type:'string'},maxItems:12},confirmPublication:{type:'boolean',const:true}},required:['title','bodyText','confirmPublication'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
-      ...researchMcpTools
-    ];
-    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.5.0'}});return;}
+      {name:'founder_publish_article',description:'Publish founder-approved article prose to the public journal. Requires explicit founder instruction and confirmation. Existing media IDs only.',inputSchema:{type:'object',properties:{title:{type:'string',maxLength:140},bodyText:{type:'string',maxLength:16000},subtitle:{type:'string',maxLength:220},category:{type:'string',enum:EDITORIAL_TOPICS},attachedMediaIds:{type:'array',items:{type:'string'},maxItems:12},confirmPublication:{type:'boolean',const:true}},required:['title','bodyText','confirmPublication'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:false}},
+      ...researchMcpTools,
+      ...routeTools.map(({name,description,inputSchema,annotations})=>({name,description,inputSchema,annotations})),
+      ...localTools.map(({name,description,inputSchema})=>({name,description,inputSchema})),
+    ].filter(t=>allowed(grants,legacyScopes[t.name]??routeTools.find(r=>r.name===t.name)?.scopes??localTools.find(r=>r.name===t.name)?.scopes));
+    if(m.method==='initialize'){reply({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'well-here-we-are',version:'0.6.0'}});return;}
     if(m.method==='ping'){reply({});return;}
     if(m.method==='tools/list'){reply({tools});return;}
     if(m.method!=='tools/call'){fail(-32601,'Method not found');return;}
-    try{
+    const toolName=m.params?.name;
+    if(typeof toolName!=='string'||!tools.some(t=>t.name===toolName)){fail(-32602,'Unknown or unauthorized tool');return;}
+    const route=routeTools.find(t=>t.name===toolName), local=localTools.find(t=>t.name===toolName);
+    const args=m.params?.arguments??{};
+    if(!validArgs(args,tools.find(t=>t.name===toolName)!.inputSchema as Parameters<typeof validArgs>[1])){fail(-32602,'Invalid tool arguments or missing explicit confirmation');return;}
+    const audit:McpAuditEntry={id:crypto.randomUUID(),at:new Date().toISOString(),tool:toolName,state:'STARTED'};
+    try{await auditRecord(audit);}catch{fail(-32603,'Audit unavailable; operation not started');return;}
+    let outcome:any;
+    let error:{code:number;message:string}|undefined;
+    const run=async ()=>{
+      const reply=(value:unknown)=>{outcome=value;};
+      const fail=(code:number,message:string)=>{error={code,message};};
+      const report=(value:unknown)=>reply({content:[{type:'text',text:JSON.stringify(value)}]});
+      try{
+      if(route){
+        const {status,result}=await invokeScopedRoute(route,args,grants);
+        if(status>=400){reply({isError:true,content:[{type:'text',text:JSON.stringify({status,result})}]});return;}
+        report(result);return;
+      }
+      if(toolName==='founder_prepare_sfi_proposal'){const result=await researchExchange.submit({...args,institutionalRef:'SFI handoff requested; not sent or adopted'});report({...result,delivery:'NOT_SENT'});return;}
+      if(local){
+        const store=await ensureStore();
+        switch(toolName){
+          case 'founder_capabilities':report({grants:[...grants],knownScopes:WELL_SCOPES,tools:tools.map(t=>t.name),oauthIdentityScopes:['email','profile'],topics:EDITORIAL_TOPICS});return;
+          case 'founder_articles':report({articles:store.articles,drafts:store.articleDrafts??[],revisions:store.articleRevisions});return;
+          case 'founder_save_article_draft':report(await saveEditorialDraft(store,args));return;
+          case 'founder_publish_draft':{
+            const draft=store.articleDrafts?.find(d=>d.id===args.id);if(!draft){fail(-32602,'Draft not found');return;}
+            report(await publishArticle(store,draft));return;
+          }
+          case 'founder_investigations':report({investigations:store.investigations});return;
+          case 'founder_journeys':report({journeys:store.journeyLogs});return;
+          case 'founder_evidence':report({nodes:store.graphNodes,inquiries:store.inquiries});return;
+          case 'founder_graph':report({nodes:store.graphNodes,edges:store.graphEdges});return;
+          case 'founder_media':report({media:store.mediaArtifacts});return;
+          case 'founder_settings':report({settings:store.editorialSettings??{defaultTopic:DEFAULT_TOPIC},topics:EDITORIAL_TOPICS});return;
+          case 'founder_update_settings':report(await saveEditorialSettings(store,args));return;
+          case 'founder_audit':report({entries:(store.mcpAudit??[]).slice(0,100)});return;
+        }
+      }
       if(m.params?.name==='research_packets'){reply({content:[{type:'text',text:JSON.stringify({packets:await researchExchange.listPackets(),boundary:'FOUNDER_RELEASED_PUBLIC_SOURCE_RESEARCH_ONLY'})}]});return;}
       if(m.params?.name==='submit_research_candidate'){reply({content:[{type:'text',text:JSON.stringify(await researchExchange.submit(m.params?.arguments))}]});return;}
       const store=await ensureStore();
@@ -485,57 +579,8 @@ ${items}
         const args=m.params?.arguments??{};
         const title=privateText(args.title,140),bodyText=typeof args.bodyText==='string'?args.bodyText.trim():'';
         if(args.confirmPublication!==true||!title||bodyText.length<20||bodyText.length>16000){fail(-32602,'Explicit publication confirmation and valid prose required');return;}
-        const subtitle=privateText(args.subtitle,220),excerpt='',category=undefined,manhattanDistrict='',seoTitle='',seoDescription='',keywords=undefined,pullQuote='',linkedNodeIds=undefined;
-        const attachedMediaIds=Array.isArray(args.attachedMediaIds)?args.attachedMediaIds.filter((id:unknown)=>typeof id==='string').slice(0,12):[];
-        const existing=store.articles.find(a=>a.title===title&&a.bodyParagraphs.join('\n\n')===bodyText);
-        if(existing){reply({content:[{type:'text',text:JSON.stringify({article:existing,reused:true})}]});return;}
-    const paragraphs = bodyText
-      .split(/\n{2,}/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-    const wordCount = bodyText.trim().split(/\s+/).length;
-    const readTimeMinutes = Math.max(2, Math.round(wordCount / 180));
-
-    const safeSlug = title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '')
-      .slice(0, 70);
-
-    const article: ArticleDispatch = {
-      id: `ART-${Date.now().toString(36).toUpperCase()}`,
-      slug: `${safeSlug}-${Date.now().toString(36)}`,
-      title: title.trim().slice(0, 140),
-      subtitle: (subtitle || excerpt || '').trim().slice(0, 220),
-      category: category || 'Founder Chronicles',
-      author: 'Juan Antonio Marín Liera (APTYMOK)',
-      publishedAt: new Date().toISOString().slice(0, 10),
-      readTimeMinutes,
-      seoTitle: (seoTitle || title).trim().slice(0, 65),
-      seoDescription: (seoDescription || excerpt || bodyText.slice(0, 155)).trim().slice(0, 165),
-      keywords:
-        Array.isArray(keywords) && keywords.length > 0
-          ? keywords.slice(0, 8)
-          : ['Manhattan', 'SFI Journal', 'Systemic Friction'],
-      epistemic: 'DECLARED',
-      manhattanDistrict: (manhattanDistrict || 'Not specified').trim().slice(0, 90),
-      excerpt: (excerpt || paragraphs[0] || '').slice(0, 240),
-      pullQuote: (pullQuote || `“${paragraphs[0]?.slice(0, 120) || title}”`).trim(),
-      bodyParagraphs: paragraphs.length > 0 ? paragraphs : [bodyText.trim()],
-      marginNotes: [
-        {
-          ref: 'Field Log',
-          text: `Published to WELL, HERE WE ARE. on ${new Date().toISOString().slice(0, 10)}.`,
-        },
-      ],
-      linkedNodeIds: Array.isArray(linkedNodeIds) ? linkedNodeIds.slice(0, 12) : [],
-      attachedMediaIds: Array.isArray(attachedMediaIds) ? attachedMediaIds.slice(0, 12) : [],
-    };
-
-    store.articles.unshift(article);
-    await saveStore(store);
-
-        reply({content:[{type:'text',text:JSON.stringify({article,published:true})}]});return;
+        const article=await publishArticle(store,args);
+        reply({content:[{type:'text',text:JSON.stringify(article)}]});return;
       }
       if(m.params?.name==='founder_projects'){
         reply({content:[{type:'text',text:JSON.stringify({projects:store.founderProjects??[],visibility:'PRIVATE'})}]});return;
@@ -579,7 +624,12 @@ ${items}
         attachedMediaIds:[],linkedNodeIds:[]};
       store.journeyLogs.unshift(entry);await saveStore(store);
       reply({content:[{type:'text',text:JSON.stringify({id:entry.id,status:'saved_for_review',published:false})}]});
-    }catch{reply({isError:true,content:[{type:'text',text:'Persistence failed; no successful write confirmed.'}]});}
+      }catch{reply({isError:true,content:[{type:'text',text:'Operation failed or persistence was not confirmed.'}]});}
+    };
+    await run();
+    audit.state=error?'REJECTED':outcome?.isError?'UNKNOWN':'RETURNED';audit.endedAt=new Date().toISOString();
+    try{await auditRecord(audit);}catch{reply({isError:true,content:[{type:'text',text:'Operation may have completed, but the audit finalization could not be persisted. Verify before retrying.'}]});return;}
+    if(error)fail(error.code,error.message);else reply(outcome);
   });
   app.get('/api/mcp',(_req,res)=>{res.setHeader('Allow','POST');res.status(405).end();});
   const agentOptions = {archive, configured:()=>Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'), generate:async(prompt:string,search:boolean)=>{
@@ -1117,6 +1167,7 @@ Return ONLY a valid JSON block wrapped in \`\`\`json ... \`\`\` with:
       res.status(404).json({ error: 'Journey entry not found.' });
       return;
     }
+    if(typeof req.body?.rawNote==='string'&&req.body.rawNote.trim())entry.rawNote=req.body.rawNote.trim().slice(0,2200);
     if (typeof req.body?.archived === 'boolean') {
       entry.archivedAt = req.body.archived ? new Date().toISOString() : undefined;
     }
@@ -1397,7 +1448,7 @@ Return JSON with:
     }
   });
 
-  app.post('/api/articles', async (req, res) => {
+  async function publishArticle(store:JournalStoreState, input:any){
     const {
       title,
       subtitle,
@@ -1411,7 +1462,7 @@ Return JSON with:
       excerpt,
       linkedNodeIds,
       attachedMediaIds,
-    } = req.body as {
+    } = input as {
       title?: string;
       subtitle?: string;
       category?: ArticleDispatch['category'];
@@ -1426,12 +1477,12 @@ Return JSON with:
       attachedMediaIds?: string[];
     };
 
-    if (!title || !bodyText || bodyText.trim().length < 20) {
-      res.status(400).json({ error: 'Title and article prose are required.' });
-      return;
-    }
-
-    const store = await ensureStore();
+    if (typeof title!=='string'||!title.trim()||title.length>140||typeof bodyText!=='string'||bodyText.trim().length<20||bodyText.length>16000) throw Error('Title and article prose are required.');
+    if(category!==undefined&&!isEditorialTopic(category)&&editorialTopic(category)==='Other'&&category!=='Other')throw Error('Unknown editorial topic');
+    if(attachedMediaIds?.some(id=>!store.mediaArtifacts.some(m=>m.id===id&&!m.archivedAt)))throw Error('Select active media IDs');
+    if(linkedNodeIds?.some(id=>!store.graphNodes.some(n=>n.id===id&&!n.archivedAt)))throw Error('Select active evidence IDs');
+    const existing=store.articles.find(a=>a.title===title.trim()&&a.bodyParagraphs.join('\n\n')===bodyText.trim()&&JSON.stringify(a.attachedMediaIds??[])===JSON.stringify(attachedMediaIds??[]));
+    if(existing)return {article:existing,reused:true,published:true};
     const paragraphs = bodyText
       .split(/\n{2,}/)
       .map((p) => p.trim())
@@ -1446,11 +1497,11 @@ Return JSON with:
       .slice(0, 70);
 
     const article: ArticleDispatch = {
-      id: `ART-${Date.now().toString(36).toUpperCase()}`,
+      id: `ART-${crypto.randomUUID()}`,
       slug: `${safeSlug}-${Date.now().toString(36)}`,
       title: title.trim().slice(0, 140),
       subtitle: (subtitle || excerpt || '').trim().slice(0, 220),
-      category: category || 'Founder Chronicles',
+      category: category ? editorialTopic(category) : (store.editorialSettings?.defaultTopic??DEFAULT_TOPIC),
       author: 'Juan Antonio Marín Liera (APTYMOK)',
       publishedAt: new Date().toISOString().slice(0, 10),
       readTimeMinutes,
@@ -1477,7 +1528,36 @@ Return JSON with:
 
     store.articles.unshift(article);
     await saveStore(store);
-    res.status(201).json({ article });
+    return {article,published:true,reused:false};
+  }
+  async function saveEditorialDraft(store:JournalStoreState,input:any){
+    const title=privateText(input.title,140),bodyText=privateText(input.bodyText,16000);
+    if(!title||!bodyText)throw Error('Draft title and prose required');
+    const previous=input.id?store.articleDrafts?.find(d=>d.id===input.id):undefined;
+    if(input.id&&!previous)throw Error('Draft not found');
+    const category=input.category??previous?.category??store.editorialSettings?.defaultTopic??DEFAULT_TOPIC;
+    if(!isEditorialTopic(category))throw Error('Invalid editorial topic');
+    const attachedMediaIds=input.attachedMediaIds??previous?.attachedMediaIds??[];
+    const linkedNodeIds=input.linkedNodeIds??previous?.linkedNodeIds??[];
+    if(!Array.isArray(attachedMediaIds)||attachedMediaIds.length>12||attachedMediaIds.some(id=>!store.mediaArtifacts.some(m=>m.id===id&&!m.archivedAt)))throw Error('Invalid media links');
+    if(!Array.isArray(linkedNodeIds)||linkedNodeIds.length>12||linkedNodeIds.some(id=>!store.graphNodes.some(n=>n.id===id&&!n.archivedAt)))throw Error('Invalid evidence links');
+    const draft={id:previous?.id??crypto.randomUUID(),title,bodyText,subtitle:privateText(input.subtitle??previous?.subtitle,220),category,attachedMediaIds,linkedNodeIds,updatedAt:new Date().toISOString()};
+    store.articleDrafts=[draft,...(store.articleDrafts??[]).filter(d=>d.id!==draft.id)];
+    await saveStore(store);return {draft,published:false};
+  }
+  async function saveEditorialSettings(store:JournalStoreState,input:any){
+    if(!isEditorialTopic(input.defaultTopic))throw Error('Invalid editorial topic');
+    store.editorialSettings={defaultTopic:input.defaultTopic};await saveStore(store);return store.editorialSettings;
+  }
+  app.post('/api/editorial/drafts',async(req,res)=>{
+    try{res.json(await saveEditorialDraft(await ensureStore(),req.body??{}));}catch(e){if(e instanceof WriteConflict)throw e;res.status(400).json({error:'Invalid draft or attachments'});}
+  });
+  app.put('/api/editorial/settings',async(req,res)=>{
+    try{res.json(await saveEditorialSettings(await ensureStore(),req.body??{}));}catch(e){if(e instanceof WriteConflict)throw e;res.status(400).json({error:'Invalid editorial preference'});}
+  });
+  app.post('/api/articles', async (req, res) => {
+    try {const result=await publishArticle(await ensureStore(),req.body??{});res.status(result.reused?200:201).json(result);}
+    catch(error){if(error instanceof WriteConflict)throw error;res.status(400).json({error:'Invalid article, topic or evidence references, or publication was not confirmed.'});}
   });
 
   app.put('/api/articles/:id', async (req, res) => {
@@ -1503,7 +1583,10 @@ Return JSON with:
 
     if (typeof title === 'string' && title.trim()) article.title = title.trim().slice(0, 140);
     if (typeof subtitle === 'string') article.subtitle = subtitle.trim().slice(0, 220);
-    if (category) article.category = category;
+    if (category) {
+      if(!isEditorialTopic(category)&&editorialTopic(category)==='Other'&&category!=='Other'){res.status(400).json({error:'Unknown editorial topic'});return;}
+      article.category = editorialTopic(category);
+    }
     if (typeof manhattanDistrict === 'string') {
       article.manhattanDistrict = manhattanDistrict.trim().slice(0, 90);
     }
@@ -1520,7 +1603,10 @@ Return JSON with:
       );
     }
     if (Array.isArray(linkedNodeIds)) article.linkedNodeIds = linkedNodeIds.slice(0, 12);
-    if (Array.isArray(attachedMediaIds)) article.attachedMediaIds = attachedMediaIds.slice(0, 12);
+    if (Array.isArray(attachedMediaIds)) {
+      if(attachedMediaIds.some(id=>!store.mediaArtifacts.some(m=>m.id===id&&!m.archivedAt))){res.status(400).json({error:'Select active media IDs'});return;}
+      article.attachedMediaIds=attachedMediaIds.slice(0,12);
+    }
 
     await saveStore(store);
     res.json({ article });
@@ -1760,3 +1846,4 @@ if(!process.env.VERCEL){
     console.error('Journal server failed to start.');process.exit(1);
   });
 }
+

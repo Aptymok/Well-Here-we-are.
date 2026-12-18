@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { EDITORIAL_TOPICS, DEFAULT_TOPIC, editorialTopic, type EditorialTopic } from '../lib/editorial';
 import { AgentStudio } from './AgentStudio';
 import { ResearchExchange } from './ResearchExchange';
 import { FounderDesk } from './FounderDesk';
@@ -37,15 +38,9 @@ interface AuthorConsoleProps {
   onRefreshState: (next: JournalStoreState) => void;
 }
 
-type ConsoleTab = 'research' | 'agents' | 'command' | 'projects' | 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions';
+type ConsoleTab = 'research' | 'agents' | 'command' | 'projects' | 'founder' | 'dispatches' | 'media' | 'nodes' | 'journey' | 'revisions' | 'audit';
 
-const CATEGORIES: ArticleDispatch['category'][] = [
-  'Founder Chronicles',
-  'Civic & Transit',
-  'Cultural Institutions',
-  'Housing & Urban Form',
-  'Methodology',
-];
+const CATEGORIES = EDITORIAL_TOPICS;
 
 const NODE_FAMILIES: GraphNode['family'][] = [
   'Founder Note',
@@ -97,11 +92,12 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Dispatch Editor State
+  const [editingDraftId,setEditingDraftId]=useState<string|null>(null);
   const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
   const [artTitle, setArtTitle] = useState('');
   const [artSubtitle, setArtSubtitle] = useState('');
   const [artCategory, setArtCategory] =
-    useState<ArticleDispatch['category']>('Founder Chronicles');
+    useState<EditorialTopic>(store.editorialSettings?.defaultTopic??DEFAULT_TOPIC);
   const [artDistrict, setArtDistrict] = useState('');
   const [artBody, setArtBody] = useState('');
   const [artLinkedNodes, setArtLinkedNodes] = useState<string[]>([]);
@@ -168,10 +164,11 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   // --- DISPATCH HANDLERS ---
   const loadArticleForEdit = (art: ArticleDispatch) => {
     clearAlerts();
+    setEditingDraftId(null);
     setEditingArticleId(art.id);
     setArtTitle(art.title);
     setArtSubtitle(art.subtitle);
-    setArtCategory(art.category);
+    setArtCategory(editorialTopic(art.category));
     setArtDistrict(art.manhattanDistrict);
     setArtBody(art.bodyParagraphs.join('\n\n'));
     setArtLinkedNodes(art.linkedNodeIds || []);
@@ -180,7 +177,9 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   };
 
   const resetArticleForm = () => {
+    setEditingDraftId(null);
     setEditingArticleId(null);
+    setArtCategory(store.editorialSettings?.defaultTopic??DEFAULT_TOPIC);
     setArtTitle('');
     setArtSubtitle('');
     setArtDistrict('');
@@ -190,6 +189,17 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     setSeoPreview(null);
   };
 
+  const savePrivateDraft=async()=>{
+    clearAlerts();
+    try{
+      const response=await fetch('/api/editorial/drafts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:editingDraftId??undefined,title:artTitle,subtitle:artSubtitle,category:artCategory,bodyText:artBody,linkedNodeIds:artLinkedNodes,attachedMediaIds:artMediaIds})});
+      const data=await response.json();if(!response.ok)throw Error(data.error||'Draft not saved');
+      setEditingDraftId(data.draft.id);await reloadServerState();setStatusMsg('Private draft saved. Nothing has been published.');
+    }catch(e){setErrorMsg(e instanceof Error?e.message:'Draft could not be saved');}
+  };
+  const saveDefaultTopic=async(topic:EditorialTopic)=>{
+    clearAlerts();try{const res=await fetch('/api/editorial/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({defaultTopic:topic})});if(!res.ok)throw Error('Preference not saved');await reloadServerState();setStatusMsg('Default editorial topic saved.');}catch(e){setErrorMsg(e instanceof Error?e.message:'Preference not saved');}
+  };
   const handleSeoOptimize = async () => {
     clearAlerts();
     setSeoOptimizing(true);
@@ -217,6 +227,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
   const handleSaveArticle = async (e: React.FormEvent) => {
     e.preventDefault();
     clearAlerts();
+    if(!window.confirm('Publish this exact text and its selected media to the public Dispatches?'))return;
     try {
       const endpoint = editingArticleId
         ? `/api/articles/${encodeURIComponent(editingArticleId)}`
@@ -593,9 +604,10 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
           {id:'nodes',label:'Connections',description:store.graphNodes.length+' evidence nodes',icon:Network,image:23,tag:'Connect'},
           {id:'agents',label:'Agents / Manhattan',description:'Research & agent operations',icon:Bot,image:24,tag:'Observe'},
           {id:'research',label:'Research Exchange',description:'SFI · MCP · editorial candidates',icon:ArrowUpRight,tag:'Exchange'},
-          {id:'dispatches',label:'Dispatches',description:store.articles.length+' published articles',icon:BookOpen,tag:'Write'},
+          {id:'dispatches',label:'Dispatches',description:store.articles.length+' published · '+(store.articleDrafts??[]).length+' private drafts',icon:BookOpen,tag:'Write'},
           {id:'media',label:'Media archive',description:store.mediaArtifacts.length+' artifacts',icon:ImageIcon,tag:'Collect'},
           {id:'journey',label:'Journey log',description:store.journeyLogs.length+' records',icon:Compass,tag:'Record'},
+          {id:'audit',label:'MCP audit',description:(store.mcpAudit??[]).length+' operation receipts',icon:History,tag:'Audit'},
           {id:'revisions',label:'Revision history',description:store.articleRevisions.length+' revisions',icon:History,tag:'Trace'},
         ] as const).map(item=>{const Icon=item.icon;return <button key={item.id} type="button" aria-pressed={tab===item.id} onClick={()=>{clearAlerts();setInitialNoteId('');setTab(item.id);}} className={'well-artifact '+(tab===item.id?'active':'')+('image' in item?' illustrated':'')}>
           {'image' in item&&<img src={'/images/Designer%20('+item.image+').png'} alt="" loading="lazy"/>}
@@ -604,8 +616,9 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
           {tab===item.id&&<span className="well-artifact-current">Open</span>}
         </button>})}
       </nav><div className="well-desk-content">
-      {tab==='research'&&<ResearchExchange onDraft={(title,body)=>{clearAlerts();resetArticleForm();setArtTitle(title);setArtBody(body);setArtCategory('Methodology');setArtDistrict('Manhattan');setTab('dispatches');setStatusMsg('Private research text loaded in the editor. Nothing has been published.')}}/>}
+      {tab==='research'&&<ResearchExchange onDraft={(title,body)=>{clearAlerts();resetArticleForm();setArtTitle(title);setArtBody(body);setArtCategory('Research & Methods');setArtDistrict('Manhattan');setTab('dispatches');setStatusMsg('Private research text loaded in the editor. Nothing has been published.')}}/>}
 
+      {tab==='audit'&&<section className="space-y-3"><h2 className="font-display text-2xl">MCP operation receipts</h2><p className="text-xs text-[var(--text-muted)]">Returned means a handler supplied a response, not independent validation of the underlying action. Unknown or started operations require a read-back before retrying.</p><button type="button" onClick={reloadServerState} className="border border-[var(--border-hairline)] px-3 py-2 text-xs">Refresh</button>{(store.mcpAudit??[]).slice(0,100).map(a=><div key={a.id} className="border-b border-[var(--border-hairline)] py-2 text-sm"><strong>{a.tool}</strong> · {a.state}<div className="text-xs">{a.at}</div></div>)}</section>}
       {tab === 'agents' && <AgentStudio refresh={reloadServerState} />}
       {tab === 'command' && <CommandCenter store={store} />}
       {tab === 'founder' && <FounderDesk store={store} refresh={reloadServerState} initialNoteId={initialNoteId}/>}
@@ -631,7 +644,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-hairline)]">
               <h2 className="font-display text-2xl text-[var(--text-ink)]">
-                {editingArticleId ? 'Edit Published Dispatch' : 'Write New Dispatch'}
+                {editingArticleId ? 'Edit Published Dispatch' : editingDraftId ? 'Edit Private Draft' : 'Write New Dispatch'}
               </h2>
               <button
                 type="button"
@@ -659,11 +672,11 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
               </div>
               <div className="space-y-1">
                 <label className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                  Category
+                  Editorial topic (not a public section)
                 </label>
                 <select
                   value={artCategory}
-                  onChange={(e) => setArtCategory(e.target.value as ArticleDispatch['category'])}
+                  onChange={(e) => setArtCategory(e.target.value as EditorialTopic)}
                   className="w-full px-3 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-sm text-[var(--text-ink)]"
                 >
                   {CATEGORIES.map((c) => (
@@ -713,6 +726,11 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
               />
             </div>
 
+            <fieldset className="space-y-2">
+              <legend className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Select media to publish with this dispatch</legend>
+              <p className="text-xs text-[var(--text-muted)]">Upload originals in Media archive first. Selected files become public only when you publish.</p>
+              {store.mediaArtifacts.filter(m=>!m.archivedAt).map(m=><label key={m.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={artMediaIds.includes(m.id)} onChange={()=>setArtMediaIds(prev=>prev.includes(m.id)?prev.filter(id=>id!==m.id):[...prev,m.id])}/>{m.title}</label>)}
+            </fieldset>
             {/* Link Nodes to Article */}
             <div className="space-y-1.5">
               <div className="font-mono text-[10px] uppercase text-[var(--text-muted)]">
@@ -752,7 +770,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
             )}
 
             <div className="flex justify-end gap-3 pt-2">
-              {editingArticleId && (
+              {(editingArticleId || editingDraftId) && (
                 <button
                   type="button"
                   onClick={resetArticleForm}
@@ -761,6 +779,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
                   New Draft
                 </button>
               )}
+              {!editingArticleId&&<button type="button" disabled={!artTitle.trim()||!artBody.trim()} onClick={savePrivateDraft} className="px-4 py-2 rounded-lg border border-[var(--border-hairline)] text-xs">Save private draft</button>}
               <button
                 type="submit"
                 className="px-5 py-2 rounded-lg text-xs font-medium cursor-pointer"
@@ -776,6 +795,13 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
 
           {/* Existing Dispatches */}
           <div className="lg:col-span-5 space-y-3">
+            <label className="block text-xs">Default topic for new drafts
+              <select className="block w-full border border-[var(--border-hairline)] p-2 mt-1" value={store.editorialSettings?.defaultTopic??DEFAULT_TOPIC} onChange={e=>void saveDefaultTopic(e.target.value as EditorialTopic)}>
+                {CATEGORIES.map(c=><option key={c}>{c}</option>)}
+              </select>
+            </label>
+            <h3 className="font-display text-xl">Private drafts</h3>
+            {(store.articleDrafts??[]).map(d=><button key={d.id} type="button" className="block w-full text-left p-3 border border-[var(--border-hairline)]" onClick={()=>{resetArticleForm();setEditingDraftId(d.id);setArtTitle(d.title);setArtSubtitle(d.subtitle);setArtCategory(d.category);setArtBody(d.bodyText);setArtMediaIds(d.attachedMediaIds);setArtLinkedNodes(d.linkedNodeIds);}}>{d.title}<span className="block text-xs">{d.category} · Private</span></button>)}
             <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
               Published Dispatches
             </div>
@@ -786,7 +812,7 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
               >
                 <div className="space-y-1">
                   <div className="font-mono text-[10px] text-[var(--text-muted)] tabular-nums">
-                    {art.category} · {art.publishedAt}
+                    {editorialTopic(art.category)} · {art.publishedAt}
                   </div>
                   <div className="font-display text-lg text-[var(--text-ink)] font-medium">
                     {art.title}
@@ -1552,3 +1578,4 @@ export const AuthorConsole: React.FC<AuthorConsoleProps> = ({
     </main>
   );
 };
+

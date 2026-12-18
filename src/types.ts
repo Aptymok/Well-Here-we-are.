@@ -1,3 +1,5 @@
+import type { EditorialTopic } from './lib/editorial';
+
 export type TemporalEra = 'dawn' | 'day' | 'dusk' | 'night';
 
 export type TypographyStyleMood = 'monograph' | 'gazette' | 'salon' | 'notebook';
@@ -68,6 +70,7 @@ export interface ArticleDispatch {
   title: string;
   subtitle: string;
   category:
+    | EditorialTopic
     | 'Civic & Transit'
     | 'Cultural Institutions'
     | 'Housing & Urban Form'
@@ -229,7 +232,18 @@ export interface FounderWorkflow {
   updatedAt: string;
 }
 
+export interface ArticleDraft {
+  id:string; title:string; subtitle:string; category:EditorialTopic; bodyText:string;
+  attachedMediaIds:string[]; linkedNodeIds:string[]; updatedAt:string;
+}
+export interface EditorialSettings { defaultTopic:EditorialTopic }
+export interface McpAuditEntry {
+  id:string; at:string; tool:string; state:'STARTED'|'RETURNED'|'REJECTED'|'UNKNOWN'; endedAt?:string;
+}
 export interface JournalStoreState {
+  mcpAudit?: McpAuditEntry[];
+  articleDrafts?: ArticleDraft[];
+  editorialSettings?: EditorialSettings;
   founderProjects?: FounderProject[];
   founderWorkflows?: FounderWorkflow[];
   articles: ArticleDispatch[];
@@ -281,3 +295,4 @@ export interface ObserverSnapshot {
   events: { eventId: string; eventName: string; epistemicClass: string; occurredAt: string | null; sourceId: string | null }[];
   warnings: string[];
 }
+

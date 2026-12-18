@@ -174,7 +174,7 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-2 max-w-2xl">
           <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-            05. Interactive Evidence Wall &amp; Temporal Reconstruction
+            05. The Wall · Interactive Evidence &amp; Temporal Reconstruction
           </div>
           <h2 className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium">
             Relationships, provenance, and explicit knowledge gaps
@@ -616,3 +616,4 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
     </section>
   );
 };
+

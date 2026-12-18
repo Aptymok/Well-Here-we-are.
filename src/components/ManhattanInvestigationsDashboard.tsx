@@ -76,7 +76,7 @@ export const ManhattanInvestigationsDashboard: React.FC<
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
         <div className="space-y-2 max-w-2xl">
           <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent-primary)]">
-            02. Manhattan Organizational Inquiry Workbench
+            02. The Work · Manhattan Organizational Inquiry
           </div>
           <h2
             className="font-display text-3xl sm:text-4xl text-[var(--text-ink)] font-medium leading-tight"
@@ -379,3 +379,4 @@ export const ManhattanInvestigationsDashboard: React.FC<
     </section>
   );
 };
+
