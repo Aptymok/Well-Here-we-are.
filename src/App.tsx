@@ -255,6 +255,7 @@ export default function App() {
 
           <ManhattanInvestigationsDashboard
             investigations={store.investigations}
+            releasedDispatches={orderedArticles.filter(article => article.category === 'Manhattan & Institutions' || (article.category === 'Research & Methods' && article.manhattanDistrict === 'Manhattan'))}
             air={rhythm.air}
             onAddInvestigation={handleAddInvestigation}
           />
@@ -286,6 +287,9 @@ export default function App() {
                       <h3 className="font-display text-2xl text-[var(--text-ink)]">{node.label}</h3>
                       <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{node.summary}</p>
                       <p className="text-xs text-[var(--text-muted)]">Limitation: {node.limitation}</p>
+                      {orderedArticles.filter(article => article.linkedNodeIds?.includes(node.id)).map(article => (
+                        <a key={article.id} href={'/?article='+encodeURIComponent(article.slug)+'#journal-section'} className="block text-sm underline text-[var(--accent-primary)]">Method, sources &amp; return · {article.title}</a>
+                      ))}
                     </article>
                   ))}
                 </div>
@@ -295,12 +299,14 @@ export default function App() {
 
           <JournalSection
             articles={orderedArticles}
+            graphNodes={store.graphNodes}
             mediaArtifacts={store.mediaArtifacts}
             onPublishArticle={handlePublishArticle}
           />
 
           <EvidenceGraphSection
             nodes={store.graphNodes}
+            articles={orderedArticles}
             edges={store.graphEdges}
             mediaArtifacts={store.mediaArtifacts}
             inquiries={store.inquiries}
@@ -330,8 +336,17 @@ export default function App() {
               <p>
                 Changing a headline does not erase the earlier draft. Private life stays private.
                 AI helps Juan structure his path to Manhattan and examine institutional friction,
-                while human judgment stays accountable for every claim.
+                while human judgment stays accountable for every claim. Artistic interpretations are
+                not proof of travel, and a public claim is not the same as independently verified evidence.
               </p>
+              <p className="font-display text-2xl text-[var(--text-ink)]">I do not want a reality that agrees with me. I want a reality that can answer back.</p>
+              <p className="text-sm">The position of this journal is open to correction. An observation can contradict an expectation; a missing record remains a gap. The Wall preserves those distinctions, and the experiments link their methods and returns.</p>
+              <div className="flex flex-wrap gap-4 text-sm">
+                {orderedArticles.filter(article => article.category === 'Systems & Governance').slice(0,1).map(article => (
+                  <a key={article.id} href={'/?article='+encodeURIComponent(article.slug)+'#journal-section'} className="underline text-[var(--accent-primary)]">Read the editorial position</a>
+                ))}
+                <a href="#evidence-graph-section" className="underline text-[var(--accent-primary)]">Inspect the evidence wall</a>
+              </div>
               <div className="pt-2 font-mono text-xs text-[var(--text-muted)]">
                 APTYMOK (Juan Antonio Marín Liera) · WELL, HERE WE ARE. · Editorial Journal
               </div>
