@@ -512,7 +512,7 @@ export const EvidenceGraphSection: React.FC<EvidenceGraphSectionProps> = ({
 
                 {articles.some(article => article.linkedNodeIds?.includes(activeNode.id)) && <div className="space-y-2">
                   <div className="font-mono text-[9px] uppercase text-[var(--accent-primary)]">Related dispatches</div>
-                  {articles.filter(article => article.linkedNodeIds?.includes(activeNode.id)).map(article => <a key={article.id} href={'/?article='+encodeURIComponent(article.slug)+'#journal-section'} className="block underline text-xs text-[var(--text-secondary)]">{article.title}</a>)}
+                  {articles.filter(article => article.linkedNodeIds?.includes(activeNode.id)).map(article => <a key={article.id} href={'/articles/'+encodeURIComponent(article.slug)} className="block underline text-xs text-[var(--text-secondary)]">{article.title}</a>)}
                 </div>}
                 {/* Linked Media Previews (Photos, Videos, Talks) */}
                 {nodeMedia.length > 0 && (
